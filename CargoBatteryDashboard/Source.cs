@@ -1,4 +1,4 @@
-// SEAI / MINEREK 3.5.1 / KOPANIE + RADIO DOK + RADAR 3x3
+// SEAI / MINEREK 3.5.3 / KOPANIE + RADIO DOK + RADAR 3x3
 // ARGUMENTY (Run / Uruchom):
 // start - odlot, skan przodem, kopanie, powrot do matki.
 // kop - kop tutaj przy skale; bez skaly szukaj jak start.
@@ -6,6 +6,7 @@
 // reset - zapomnij zadanie; mapa, zloza i dok zostaja.
 // kontynuuj - wznow po stop (do ponownej kompilacji).
 // dock - wycofaj sie i zadokuj; zostan u matki.
+// log - zapisz ostatni przebieg lotu w Custom Data tego PB, bez zatrzymywania.
 // kop uran / start uran - lec do zapisanego zloza.
 // Surowce: uran, zelazo, nikiel, kobalt, srebro, zloto, krzem, magnez, platyna, lod, kamien.
 // Historia w Storage PB. Reczny lot: celuj przodem, skany zapisuja asteroidy.
@@ -111,11 +112,13 @@ Runtime.UpdateFrequency=UpdateFrequency.Update100;
 DockLoad();
 CycleRecover();
 MapLoad();
+FlightLoad();
 MinerRecover();
 NavDiscover();NavResetProbes();
+FlightAdd("BOOT 3.5.3");
 if(minerMessage!="GOTOWY / start")minerLcdUntil=15;
 }
-public void Save(){Storage=(autoUnload?"unload=on":"unload=off")+DockStorage()+CycleStorage()+MapStorage()+MinerOwnership();}
+public void Save(){Storage=(autoUnload?"unload=on":"unload=off")+DockStorage()+CycleStorage()+MapStorage()+FlightStorage()+MinerOwnership();}
 public void Main(string argument,UpdateType updateSource)
 {
 try
@@ -129,6 +132,7 @@ bool wasCycling=cycleStage>1;
 bool wasNavigating=navStage!=NavStage.Off;
 string previousMessage=minerMessage;
 string minerArgument=(argument??"").Trim().ToLowerInvariant();
+if(minerArgument.Length>0)FlightAdd("CMD "+minerArgument);
 NavCommand(minerArgument);
 DockRadioTick();
 MinerTick(wasMining?dt:0);// Do not count the idle Update100 interval as a flight outage.
@@ -138,6 +142,7 @@ if(wasMining&&!minerActive&&minerMission!=null&&minerMission.Phase==MinerPhase.D
 DockTick(wasDocking?dt:0);
 CycleTick(wasCycling?dt:0);
 NavTick(wasNavigating?dt:0);
+FlightTick();
 bool minerNotice=previousMessage!=minerMessage||(wasMining&&!minerActive)||
 minerArgument=="miner"||minerArgument=="start"||minerArgument=="stop"||
 minerArgument=="back"||MinerContinueCommand(minerArgument)||minerArgument.StartsWith("miner ")||minerArgument.StartsWith("dock");
@@ -151,14 +156,74 @@ Echo("MINER: "+minerMessage+(minerMission==null?"":"\n"+MinerProgress())+"\nObry
 minerWidth.ToString("0.00")+" / "+minerHeight.ToString("0.00")+" / "+minerLength.ToString("0.00")+
 " m | Krok: "+minerStep.ToString("0.00")+" m\n"+
 "Wiertla: "+minerDrills.Count+" | Kamera: "+MinerLcdBlock(minerCamera)+" | Czujnik: "+MinerLcdBlock(minerSensor));
+Echo("LOG: "+flightRows.Count+" / argument log -> Custom Data PB");
 }
-catch(Exception)
+catch(Exception ex)
 {
+FlightAdd("EXCEPTION "+ex.Message);
 dockActive=dockPending=false;
 navStage=NavStage.Off;navRun=false;
 MinerStop("BLAD SKRYPTU / STERUJ RECZNIE");
 throw;
 }
+}
+// Bounded flight recorder. Storage keeps history across recompiles; export only
+// replaces our own marked section of this PB's CustomData. No radio telemetry.
+readonly List<string>flightRows=new List<string>();
+long flightSequence;
+double flightSample=-1e9,flightRayTime=-1e9;
+string flightState="",flightRay="none";
+Vector3D flightDesired,flightTarget;
+string FlightVector(Vector3D v){return string.Format(System.Globalization.CultureInfo.InvariantCulture,"{0:0.00},{1:0.00},{2:0.00}",v.X,v.Y,v.Z);}
+string FlightState(){return "M="+(minerMission==null?"-":minerMission.Phase+"/"+(minerMission.Hole+1)+"/"+minerMission.ShiftLeg)+" D="+dockPhase+" N="+navStage+" C="+cycleStage+" own="+minerOwned;}
+void FlightKeep(string row){flightRows.Add(row.Length>620?row.Substring(0,620):row);if(flightRows.Count>96)flightRows.RemoveAt(0);}
+void FlightLoad()
+{
+foreach(var row in (Storage??"").Split('\n'))if(row.StartsWith("FL1|"))
+{var p=row.Split('|');long n;if(p.Length>3&&long.TryParse(p[1],out n)&&n>=0){FlightKeep(row);flightSequence=Math.Max(flightSequence,n);}}
+}
+string FlightStorage(){return flightRows.Count==0?"":"\n"+string.Join("\n",flightRows);}
+void FlightAdd(string why)
+{
+try{
+why=why.Replace('\n',' ').Replace('\r',' ').Replace('|','/');if(why.Length>110)why=why.Substring(0,110);
+var s=new StringBuilder("FL1|").Append(++flightSequence).Append('|').Append(minerClock.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)).Append('|').Append(why).Append('|').Append(FlightState());
+if(MinerOwn(minerSeat))
+{
+var v=minerSeat.GetShipVelocities();
+s.Append("|p=").Append(FlightVector(minerSeat.GetPosition())).Append(" v=").Append(FlightVector(v.LinearVelocity)).Append(" w=").Append(FlightVector(v.AngularVelocity)).Append(" f=").Append(FlightVector(minerSeat.WorldMatrix.Forward));
+}
+s.Append("|target=").Append(FlightVector(flightTarget)).Append(" want=").Append(FlightVector(flightDesired)).Append(" kg=").Append(minerMass.ToString("0")).Append(" a=").Append(minerAcceleration.ToString("0.000"));
+s.Append("|sensor=");
+if(MinerOwn(minerSensor)&&minerSensor.IsWorking)
+{
+minerDetected.Clear();minerSensor.DetectedEntities(minerDetected);
+for(int i=0;i<minerDetected.Count&&i<3;i++)s.Append(minerDetected[i].Type).Append(':').Append(minerDetected[i].EntityId).Append(',');
+if(minerDetected.Count==0)s.Append("clear");
+}else s.Append("offline");
+s.Append("|ray=").Append(flightRay).Append(" age=").Append((minerClock-flightRayTime).ToString("0.0")).Append(" radioAge=").Append((minerClock-dockSeen).ToString("0.0"));
+FlightKeep(s.ToString());
+}catch{FlightKeep("FL1|"+(++flightSequence)+"|0|RECORDER ERROR");}
+}
+void FlightTick()
+{
+string state=FlightState();
+if(state!=flightState||minerOwned&&minerClock-flightSample>=2)
+{FlightAdd(minerMessage);flightState=state;flightSample=minerClock;}
+}
+void FlightRay(IMyCameraBlock camera,MyDetectedEntityInfo hit)
+{
+flightRayTime=minerClock;
+flightRay=camera.EntityId+":"+(hit.IsEmpty()?"clear":hit.Type+":"+hit.EntityId)+":"+(hit.HitPosition.HasValue?Vector3D.Distance(camera.GetPosition(),hit.HitPosition.Value).ToString("0.0"):"-");
+}
+void FlightExport()
+{
+try{
+const string begin="[SEAI FLIGHT LOG]",end="[/SEAI FLIGHT LOG]";
+string data=Me.CustomData??"";int a=data.LastIndexOf(begin,StringComparison.Ordinal),b=a<0?-1:data.IndexOf(end,a,StringComparison.Ordinal);
+string block=begin+"\n3.5.3 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
+Me.CustomData=a>=0&&b>=a?data.Substring(0,a)+block+data.Substring(b+end.Length):data+"\n"+block;
+}catch{Echo("LOG: BLAD ZAPISU Custom Data PB");}
 }
 void RunDashboard(string argument,double elapsed)
 {
@@ -583,6 +648,8 @@ string MinerLcdNotice()
 if(minerMessage.StartsWith("KONTROLA OK"))return "start = KOPANIE";
 if(minerMessage=="STOP / TLUMIKI ON")return minerMission!=null&&minerMission.Phase==MinerPhase.Stopped?
 "kontynuuj = WZNOW\nSTEROWANIE RECZNE":"STEROWANIE RECZNE";
+if(minerActive&&minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==4)
+return "SKALA Z BOKU / COFAM\nODSTEP "+minerMission.ShiftBack.ToString("0.0")+" m\nstop = HAMUJ";
 if(minerActive&&minerMission.Phase==MinerPhase.Shift&&MinerOwn(minerSeat))
 return "RUCH "+minerSeat.GetShipSpeed().ToString("0.00")+" m/s\nCEL "+minerWantedSpeed.ToString("0.00")+" m/s\n"+
 (minerProgressAge>3?"BRAK POSTEPU "+minerProgressAge.ToString("0")+" s":"stop = HAMUJ");
@@ -789,7 +856,9 @@ bool dockActive,dockPending,dockHavePose,dockConsent,dockAvailable,dockBlocked,d
 int dockPhase; // -2 shaft clearance, -1 radio, 0 transit, 1 gate, 2 approach, 3 mating, 4 retreat
 long dockLearned;
 double dockAge,dockSeen=-1e9,dockHeard=-1e9,dockSent=-1e9,dockPersist=-1e9,dockDistance,dockRadius,dockHalf,dockLength,dockB0,dockB1;
-Vector3D dockExit,dockHoldForward,dockHoldUp;
+Vector3D dockExit,dockExitOrigin,dockHoldForward,dockHoldUp;
+bool dockExitBrake;
+double dockClearAge,dockExitTravel,dockExitStall;
 readonly List<IMyRadioAntenna>dockAntennas=new List<IMyRadioAntenna>();
 string DockSetup()
 {
@@ -923,17 +992,24 @@ string error=MinerScan();if(error.Length==0)error=MinerCheckHardware(false);if(e
 if(error.Length>0){minerMessage="DOK: "+error;return;}
 dockHoldForward=minerSeat.WorldMatrix.Forward;dockHoldUp=minerSeat.WorldMatrix.Up;
 dockPhase=-1;dockAge=0;dockConsent=false;dockDepart=false;
-minerDetected.Clear();minerSensor.DetectedEntities(minerDetected);
-foreach(var e in minerDetected)if(e.Type==MyDetectedEntityType.Asteroid&&minerMission!=null&&minerMission.Phase==MinerPhase.Done&&minerMission.ShaftKnown)dockPhase=-2;
-dockExit=minerSeat.GetPosition()-dockHoldForward*(minerLength+5);
+if(DockRock())dockPhase=-2;
+dockExitOrigin=minerSeat.GetPosition();dockExit=dockExitOrigin-dockHoldForward*(minerLength+5);
+dockExitBrake=true;dockClearAge=dockExitTravel=dockExitStall=0;
 minerGridId=Me.CubeGrid.EntityId;minerGridMin=Me.CubeGrid.Min;minerGridMax=Me.CubeGrid.Max;
 MinerCapturePilot();minerOwned=true;dockActive=true;Save();MinerSetDrills(dockPhase==-2);
 minerWarmup=0;Runtime.UpdateFrequency=UpdateFrequency.Update10;
 MinerDrive(Vector3D.Zero,dockHoldForward,dockHoldUp,Vector3D.Zero,Vector3D.Zero);
 DockSend(1);minerMessage="DOK: PYTAM MATKE / RADIO";
 }
+bool DockRock()
+{
+minerDetected.Clear();minerSensor.DetectedEntities(minerDetected);bool rock=false;
+foreach(var e in minerDetected)if(!e.IsEmpty()&&e.Type==MyDetectedEntityType.Asteroid){NavRemember(e);rock=true;}
+return rock;
+}
 void DockStop(string reason)
 {
+FlightAdd("DOCK STOP "+reason);
 dockActive=dockPending=false;
 if(reason=="POLACZONY / ROZLADUNEK"){DockLearn();Save();}
 DockRelease();MinerStop("DOK: "+reason);
@@ -968,15 +1044,33 @@ string error=MinerCheckHardware(true);if(error.Length>0){DockStop(error);return;
 Vector3D position=minerSeat.GetPosition();
 if(dockPhase==-2)
 {
+bool rock=DockRock();dockClearAge=rock?0:dockClearAge+dt;
+if(dockExitBrake)
+{
+MinerDrive(Vector3D.Zero,dockHoldForward,dockHoldUp,Vector3D.Zero,Vector3D.Zero);minerMessage="DOK: HAMUJE PRZED WYCOFANIEM";
+if(minerSeat.GetShipSpeed()>.08){if(dockAge>20)DockStop("BRAK HAMOWANIA / log");return;}
+dockExitBrake=false;dockExitOrigin=position;dockExit=position-dockHoldForward*(minerLength+5);
+}
+if(rock&&Vector3D.Distance(position,dockExit)<3)
+{
+dockExit-=dockHoldForward*Math.Max(3,minerLength*.5);
+if(Vector3D.Distance(dockExit,dockExitOrigin)>120){DockStop("BRAK WYJSCIA ZE SKALY / log");return;}
+FlightAdd("EXTEND ROCK EXIT");
+}
+flightTarget=dockExit;
 Vector3D delta=dockExit-position;MinerDrive(MinerMath.VelocityTo(delta,.5,minerAcceleration),dockHoldForward,dockHoldUp,Vector3D.Zero,Vector3D.Zero);
 minerMessage="DOK: WYCOFUJE POZA SKALE";
-if(MinerMath.Arrived(position,dockExit,minerSeat.GetShipSpeed())){MinerSetDrills(false);dockPhase=-1;dockAge=0;}
-else if(dockAge>90)DockStop("BRAK WYJSCIA ZE SKALY");return;
+double travel=Vector3D.Dot(dockExitOrigin-position,dockHoldForward);
+if(travel>dockExitTravel+.1){dockExitTravel=travel;dockExitStall=0;}else dockExitStall+=dt;
+if(!rock&&dockClearAge>=1&&MinerMath.Arrived(position,dockExit,minerSeat.GetShipSpeed()))
+{FlightAdd("ROCK EXIT CLEAR");MinerSetDrills(false);dockPhase=-1;dockAge=0;NavResetProbes();}
+else if(dockExitStall>20||dockAge>360)DockStop("WYCOFANIE: BRAK POSTEPU / log");return;
 }
 if(!dockHavePose){DockHold(minerClock-dockHeard<=3?"DOK: BRAK WOLNEGO PORTU":"DOK: CZEKAM NA RADIO MATKI");return;}
 MatrixD pose=DockPose(),att=DockAttitude(pose);
 Vector3D n=pose.Forward,goal=DockGoal(pose);double stand=DockStand(pose);
 Vector3D gate=goal+n*stand;
+flightTarget=gate;
 double along=Vector3D.Dot(position-goal,n),lateral=MinerMath.CrossTrack(position,goal,n);
 dockDistance=Vector3D.Distance(position,goal);
 var motion=minerSeat.GetShipVelocities();
@@ -1038,6 +1132,7 @@ minerMessage=dockPhase==2?"DOK: PODEJSCIE / RADIO":"DOK: DOSUWAM / CZEKAM NA ZOL
 if(dockPhase==3&&lateral>.12)target=goal+n*along;
 }
 Vector3D deltaTarget=target-position;
+flightTarget=target;
 double desired=Math.Min(cap,DockMath.CruiseSpeed(deltaTarget.Length(),minerAcceleration));
 if(dockPhase>=1&&MinerMath.OrientationError(minerSeat.WorldMatrix,att.Forward,att.Up)>.05)desired=0;
 Vector3D feed=fresh?DockFeed(target,pose):Vector3D.Zero;
@@ -1055,6 +1150,7 @@ bool DockDepartureFly(Vector3D position)
 {
 MatrixD pose=DockPose(),att=DockAttitude(pose);double stand=DockStand(pose);
 Vector3D goal=DockGoal(pose)+pose.Forward*stand;
+flightTarget=goal;
 cycleDistance=Vector3D.Distance(position,goal);
 if(!DockReady()){DockHold("ODLOT: CZEKAM NA RADIO / ZGODE / WOLNY WYLOT");return false;}
 Vector3D feed=DockFeed(goal,pose),delta=goal-position;
@@ -1305,6 +1401,7 @@ if(arrived&&target==goal){cycleStage=4;NavResetProbes();}return;
 }
 cycleDistance=Vector3D.Distance(position,goal);
 double cap=cycleStage==2?5:target==goal?DockMaxSpeed:DockTransitSpeed;
+flightTarget=target;
 Vector3D delta=target-position;
 Vector3D desired=delta.Length()>.01?Vector3D.Normalize(delta)*Math.Min(cap,DockMath.CruiseSpeed(delta.Length(),minerAcceleration)):Vector3D.Zero;
 double angle=MinerMath.OrientationError(minerSeat.WorldMatrix,forward,up);
@@ -1762,6 +1859,7 @@ bool NavBusy(){return navStage!=NavStage.Off||minerActive||dockActive||dockPendi
 void NavCommand(string command)
 {
 if(command.Length==0)return;
+if(command=="log"){FlightExport();Save();return;}
 if(command=="reset")
 {
 navStage=navPaused=NavStage.Off;navRun=navResumeRun=navResumeDock=false;navResumeCycle=0;
@@ -1855,6 +1953,7 @@ Runtime.UpdateFrequency=UpdateFrequency.Update10;
 }
 void NavFail(string reason)
 {
+FlightAdd("NAV FAIL "+reason);
 navResumeDock=dockActive||dockPending;navResumeCycle=cycleStage;
 navPaused=navStage;navResumeRun=navRun;navStage=NavStage.Off;navRun=false;
 MinerStop(reason);
@@ -2059,8 +2158,8 @@ Vector3D end=c.GetPosition()+Vector3D.Normalize(ray)*distance;
 if(c.AvailableScanRange<distance+reserve||!c.CanScan(end))continue;
 if(c.AvailableScanRange>charge){best=c;charge=c.AvailableScanRange;navRayEnd=end;}
 }
-if(best==null)return false;
-hit=best.Raycast(navRayEnd);MapRemember(hit);return true;
+if(best==null){flightRay="no ready camera";flightRayTime=minerClock;return false;}
+hit=best.Raycast(navRayEnd);FlightRay(best,hit);MapRemember(hit);return true;
 }
 void NavRemember(MyDetectedEntityInfo hit)
 {
@@ -2148,6 +2247,7 @@ navAvoid=true;navAvoidGoal=goal;navAvoidTarget=target;NavResetProbes();
 if(++navAvoidCount>100){NavFail("TRASA ZASLONIETA / kontynuuj");return false;}
 }
 }
+flightTarget=target;
 Vector3D delta=target-position;
 double distanceLeft=delta.Length();Vector3D direction=distanceLeft>.01?delta/distanceLeft:forward;
 // Latch final attitude. Rotating an offset cockpit moves its position; never aim
@@ -2550,6 +2650,23 @@ return "PRZESZKODA W CZUJNIKU: "+e.Type;
 }
 return "";
 }
+bool MinerRockNear()
+{
+foreach(var hit in minerDetected)if(!hit.IsEmpty()&&hit.Type==MyDetectedEntityType.Asteroid)return true;
+return false;
+}
+void MinerShiftRetreat(bool brake=true)
+{
+Vector3D position=minerSeat.GetPosition();
+double back=Math.Max(minerMission.ShiftBack,-Vector3D.Dot(position-minerMission.Origin,minerMission.Forward))+Math.Max(2,minerStep*.5);
+if(back>MinerSearchRange*2){MinerStop("BRAK MIEJSCA NA ZMIANE OTWORU / stop");return;}
+// Brake lateral motion first, then withdraw from its actual position. Never
+// return sideways through the obstacle to the old shaft or move the job origin.
+minerMission.ShiftBack=back;
+if(brake){minerMission.ShiftStart=position;minerMission.ShiftLeg=4;minerMission.ShiftBraking=true;MinerFly(Vector3D.Zero);}
+MinerNewStage();MinerSetDrills(true);
+minerMessage="SKALA Z BOKU / COFAM DALEJ";
+}
 void MinerTick(double dt)
 {
 if(!minerActive)return;
@@ -2592,6 +2709,8 @@ MinerFly(Vector3D.Zero);return;
 }
 minerAlignAge=0;
 if(minerMessage=="WYROWNUJE KIERUNEK")minerMessage=MinerProgress();
+if(minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==1&&MinerRockNear())
+{MinerShiftRetreat();return;}
 if(minerMission.Phase==MinerPhase.Survey)
 {
 MinerSetDrills(false);
@@ -2604,6 +2723,7 @@ if(minerStageAge>45)MinerStop("KAMERA NIE GOTOWA");
 return;
 }
 var hit=minerCamera.Raycast(MinerSearchRange);
+FlightRay(minerCamera,hit);
 if(!hit.IsEmpty()&&hit.Type!=MyDetectedEntityType.Asteroid)
 {MinerStop("KAMERA: OBIEKT PRZED WIERTLAMI");return;}
 double surface=hit.HitPosition.HasValue?Vector3D.Dot(hit.HitPosition.Value-minerMission.Entry,minerMission.Forward):0;
@@ -2643,9 +2763,19 @@ return;
 }
 minerRayWait=0;minerRayAge=0;
 var hit=minerCamera.Raycast(15);
+FlightRay(minerCamera,hit);
 if(!hit.IsEmpty()&&hit.EntityId!=Me.CubeGrid.EntityId&&hit.Type!=MyDetectedEntityType.Asteroid)
 {MinerStop("KAMERA: OBIEKT PRZED WIERTLAMI");return;}
 }
+if(minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==4&&minerMission.ShiftBraking)
+{
+if(minerStageAge>20){MinerStop("ZMIANA OTWORU: BRAK HAMOWANIA / stop");return;}
+if(minerSeat.GetShipSpeed()>.08){MinerFly(Vector3D.Zero);return;}
+minerMission.ShiftStart=minerSeat.GetPosition();minerMission.ShiftBraking=false;MinerNewStage();
+}
+if(minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==4&&MinerRockNear()&&
+Vector3D.Distance(minerSeat.GetPosition(),minerMission.Target)<Math.Max(2,minerStep*.5))
+{MinerShiftRetreat(false);if(!minerActive)return;}
 Vector3D target=minerMission.Target;
 Vector3D position=minerSeat.GetPosition();
 bool atDepth=minerMission.Phase==MinerPhase.Dig&&
@@ -2667,6 +2797,8 @@ minerLastRemaining=remaining;minerProgressAge=0;
 if(minerMessage=="KOPIE / CZEKAM NA POSTEP")minerMessage="KOPANIE / OTWOR "+(minerMission.Hole+1);
 }
 else minerProgressAge+=dt;
+if(minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==1&&minerProgressAge>3)
+{MinerShiftRetreat();return;}
 double speed=minerMission.Phase==MinerPhase.Dig?MinerDigSpeed:MinerReturnSpeed;
 if(minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==2)speed=Math.Min(speed,MinerDigSpeed);
 if(minerMission.Phase==MinerPhase.Dig)
@@ -2696,13 +2828,15 @@ minerAlignAge=minerAxisAge=minerAxisCooldown=0;
 }
 void MinerFly(Vector3D desired)
 {
+flightTarget=minerMission.Target;
 minerWantedSpeed=desired.Length();
 MinerDrive(desired,minerMission.Forward,minerMission.Up,Vector3D.Zero,Vector3D.Zero);
 }
 bool MinerCutting(){return minerMission.Phase==MinerPhase.Dig||minerMission.Phase==MinerPhase.Back||minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg!=1;}
-string MinerShiftText(){return minerMission.ShiftLeg==1?"PRZESUWAM":minerMission.ShiftLeg==2?"PODCHODZE":"ODSUWAM";}
+string MinerShiftText(){return minerMission.ShiftLeg==4?"OMIJAM SKALE":minerMission.ShiftLeg==1?"PRZESUWAM":minerMission.ShiftLeg==2?"PODCHODZE":"ODSUWAM";}
 void MinerDrive(Vector3D desired,Vector3D forward,Vector3D up,Vector3D angularFeed,Vector3D accelerationFeed)
 {
+flightDesired=desired;
 var motion=minerSeat.GetShipVelocities();
 Vector3D velocity=motion.LinearVelocity+Vector3D.Cross(motion.AngularVelocity,minerSeat.GetPosition()-minerSeat.CenterOfMass);
 Vector3D force=Vector3D.TransformNormal(((desired-velocity)*1.5+accelerationFeed)*minerMass,
@@ -2753,6 +2887,7 @@ minerPilotControls.Clear();
 void MinerSetDrills(bool enabled){foreach(var d in minerDrills)if(MinerOwn(d))d.Enabled=enabled;}
 void MinerStop(string reason)
 {
+FlightAdd("STOP "+reason);
 if(reason!="ZADANIE ZAKONCZONE / TLUMIKI ON"&&reason!="DOK: POLACZONY / ROZLADUNEK")CycleCancel();
 minerActive=false;
 if(minerOwned)
@@ -2768,6 +2903,7 @@ if(minerMission!=null&&minerMission.Phase!=MinerPhase.Done&&minerMission.Phase!=
 {minerMission.PausedPhase=minerMission.Phase;minerMission.Phase=MinerPhase.Stopped;}
 Runtime.UpdateFrequency=UpdateFrequency.Update100;
 minerMessage=reason;
+FlightExport();Save();
 }
 string MinerOwnership()
 {
@@ -2833,6 +2969,8 @@ public readonly int Count;
 public readonly long Grid,Controller;
 public int Hole,ShiftLeg;
 public double ShiftBack=3;
+public Vector3D ShiftStart;
+public bool ShiftBraking;
 public bool ShiftAbort;
 public MinerPhase Phase=MinerPhase.Survey;
 public MinerPhase PausedPhase=MinerPhase.Survey;
@@ -2846,6 +2984,7 @@ get{Vector2I p=MinerMath.Spiral(Hole);return Origin+Right*(p.X*Spacing)+Up*(p.Y*
 }
 public Vector3D ShiftPoint(int leg)
 {
+if(leg==4)return ShiftStart-Forward*(ShiftBack+Vector3D.Dot(ShiftStart-Origin,Forward));
 Vector2I p=MinerMath.Spiral(leg<1?Hole-1:Hole);
 return Origin+Right*(p.X*Spacing)+Up*(p.Y*Spacing)-Forward*(leg>=0&&leg!=2?ShiftBack:0);
 }
@@ -2861,7 +3000,7 @@ if(!ContinueAfterBack||Hole+1>=Count){Phase=MinerPhase.Done;return;}
 Hole++;ShaftKnown=false;ShiftLeg=0;ShiftAbort=false;Phase=MinerPhase.Shift;return;
 }
 if(Phase==MinerPhase.Shift)
-{if(ShiftAbort)Phase=MinerPhase.Done;else if(++ShiftLeg>2)Phase=MinerPhase.Survey;}
+{if(ShiftAbort)Phase=MinerPhase.Done;else if(ShiftLeg==4)ShiftLeg=1;else if(++ShiftLeg>2)Phase=MinerPhase.Survey;}
 }
 }
 static class MinerMath
@@ -2939,7 +3078,7 @@ if(route.PausedPhase==MinerPhase.Dig||route.PausedPhase==MinerPhase.Back)return 
 double corridor=Math.Max(1,route.Spacing/2);
 if(route.PausedPhase==MinerPhase.Survey)return Vector3D.Distance(position,route.Entry)<=corridor;
 if(route.PausedPhase!=MinerPhase.Shift||route.Hole<1)return false;
-Vector3D from=route.ShiftLeg==3?route.Entry:route.ShiftPoint(route.ShiftLeg-1);
+Vector3D from=route.ShiftLeg==4?route.ShiftStart:route.ShiftLeg==3?route.Entry:route.ShiftPoint(route.ShiftLeg-1);
 Vector3D line=route.ShiftPoint(route.ShiftLeg)-from;
 if(line.LengthSquared()<.0001)return false;
 double t=Math.Max(0,Math.Min(1,Vector3D.Dot(position-from,line)/line.LengthSquared()));
