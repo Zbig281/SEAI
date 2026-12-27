@@ -1,0 +1,12 @@
+# Publish scripts and required licenses only.
+*
+!*/
+!.gitignore
+!*.cs
+!LICENSE
+
+# Never publish build outputs, caches or nested Git metadata.
+**/bin/
+**/obj/
+**/__pycache__/
+**/.git/
