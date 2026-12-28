@@ -1,5 +1,5 @@
 // ------- CONFIG -------
-// SEAI LCD DOK 1.0 / osobny panel informacyjny
+// SEAI DOK 1.1 / osobne rezerwacje dla Minerka i spawarek WelderPaoloDock
 static readonly bool DockLcd = true;
 const string DockLcdTag = "[SEAI] DOK"; // LCD na gridzie matki; bez dodatkowych komend
 const double SunDelay = 5;             // s after the pilot's last input before the ship turns to the sun
@@ -32,6 +32,7 @@ static readonly bool DronePort = true; // welder drone: gives it a free connecto
 const string DroneChannel = "PaoloWelder";   // the same text as Channel in the script of the drone
 static readonly bool DockPort = true;  // other ships: each one that asks on DockChannel gets a free connector too (docs/dock-protocol.md)
 const string DockChannel = "PaoloDock";
+const int DockClients = 16; // wspolny kanal; statki rozrozniane po ID konektora i PB
 const float DroneRange = 2000;         // m, the antenna gets at least this range when there is a port for the drone
 static readonly bool StockControl = true; // assemblers with an empty queue make the components that are missing most, as far as the ingots go
 // One set of components. The ship keeps as many sets as fit into StockShare of its cargo containers, StockSets at most (one set = 2.4 m3, 4.5 t, so 22 t at most). 0 or removed = not made.
@@ -133,7 +134,7 @@ if (slow) { AlgaeTick(); Measure(); ReactorTick(); EcoTick(); GyroCheck(); GyroT
 else if (arg.Length > 0) BuildText();
 Echo(_bQ);
 AtcTick();
-if (DronePort) Echo("Port drona: " + DroneText());
+if (DronePort && _j != 0 && _a - _aT <= 60) Echo("Stary protokol spawarki: " + DroneText());
 if (DockPort && _f.Count > 0) Echo(DockText());
 Echo("Runtime " + Runtime.LastRunTimeMs.ToString("0.000") + " ms, instr " + Runtime.CurrentInstructionCount);
 }
@@ -1160,6 +1161,9 @@ while (_bL.HasPendingMessage)
 var q = _bL.AcceptMessage();
 if (!(q.Data is MyTuple<long, long, long, int>)) continue;
 var d = (MyTuple<long, long, long, int>)q.Data;
+bool upgraded = false;
+for (int i = 0; i < _f.Count; i++) if (_f[i].Con == d.Item1 && _a - _f[i].Heard < 60) upgraded = true;
+if (upgraded) continue;
 bool mine = d.Item2 == Me.EntityId;
 if (d.Item4 == 8) { if (mine && d.Item1 == _j) _aS.Add(d.Item3); continue; }
 if (!mine && d.Item2 != 0 && DroneHost(d.Item1) == null) continue;
@@ -1262,7 +1266,7 @@ return null;
 }
 bool DroneTaken(IMyShipConnector c)
 {
-for (int i = 0; i < _f.Count; i++) if (_f[i].P == c && (DockAsks(_f[i]) || DockWay(_f[i]))) return true;
+for (int i = 0; i < _f.Count; i++) if (_f[i].P == c && (DockWants(_f[i]) || DockWay(_f[i]))) return true;
 if (c.Status != MyShipConnectorStatus.Connected) return false;
 var o = c.OtherConnector;
 return o == null || o.EntityId != _j;
@@ -1418,7 +1422,7 @@ public long Con, Src;
 public string Name = "statek";
 public double Half, Len;
 public IMyShipConnector P;
-public double Heard, Since, Ask = -1e9, Way = -1e9, Sent = -1e9, Check = -1e9, ScanT = -1e9;
+public double Heard, Since, Want = -1e9, Ask = -1e9, Way = -1e9, Sent = -1e9, Check = -1e9, ScanT = -1e9;
 public int Scan = -1;
 public bool Shut;
 public double B0, B1;
@@ -1431,38 +1435,45 @@ long _aC, _cs;
 double _ct = -1e9, _cu, _cv = -1e9;
 bool _bj;
 bool DockAsks(Dock s) { return s.P != null && _a - s.Ask < 5; }
+bool DockWants(Dock s) { return _a - s.Want < 5; }
 bool DockWay(Dock s) { return _a - s.Way < 5; }
 void DockTick()
 {
 if (_bM == null) _bM = IGC.RegisterBroadcastListener(DockChannel + ".ask");
-while (_bM.HasPendingMessage)
+int received = 0;
+while (_bM.HasPendingMessage && received++ < 32)
 {
 var q = _bM.AcceptMessage();
 if (!(q.Data is MyTuple<long, long, long, int, double, double>)) continue;
 var d = (MyTuple<long, long, long, int, double, double>)q.Data;
 bool mine = d.Item2 == Me.EntityId;
 var host = DroneHost(d.Item1);
-if (d.Item1 == 0 || d.Item1 == _j || !mine && d.Item2 != 0 && host == null) continue;
+if (d.Item1 == 0 || q.Source == 0 || !mine && d.Item2 != 0 && host == null) continue;
+// A welder upgraded from the old broadcast protocol keeps its physical connector ID.
+if (d.Item1 == _j) { _j = 0; _aT = _b9 = _ad = -1e9; _ca = false; _aS.Clear(); DroneGive(null); }
 Dock s = null;
 for (int i = 0; i < _f.Count; i++) if (_f[i].Con == d.Item1) s = _f[i];
 if (s == null)
 {
 for (int i = _f.Count - 1; i >= 0; i--) if (_a - _f[i].Heard > 600) _f.RemoveAt(i);
-if (_f.Count > 7) continue;
+if (_f.Count >= DockClients) { IGC.SendUnicastMessage(q.Source, DockChannel + ".port", NoPort()); continue; }
 s = new Dock { Con = d.Item1 };
 _f.Add(s);
 }
+if (s.Src != 0 && s.Src != q.Source && _a - s.Heard < 60) continue;
 double half = d.Item5 > 1.25 ? Math.Min(d.Item5, 20) : 1.25, len = d.Item6 > 2.5 ? Math.Min(d.Item6, 100) : 2.5;
 if (half != s.Half || len != s.Len) { s.Half = half; s.Len = len; s.Check = -1e9; }
 s.Src = q.Source; s.Heard = _a;
 int f = d.Item4;
+if ((f & 1) != 0) { if (!DockWants(s)) s.Since = _a; s.Want = _a; }
+else s.Want = -1e9;
 if (s.P == null || mine && (f & 2) != 0)
 for (int i = 0; i < _c.Count; i++)
-if (_c[i].EntityId == d.Item3 && Ours(_c[i]) && ((f & 2) != 0 || DroneFits(_c[i]) && !DockTaken(_c[i], s))) DockGive(s, _c[i]);
+if (_c[i].EntityId == d.Item3 && Ours(_c[i]) && (host == _c[i] || DroneFits(_c[i]) && !DockTaken(_c[i], s))) DockGive(s, _c[i]);
 if ((f & 4) != 0) s.Been.Add(d.Item3);
 else if ((f & 1) != 0 && host == null && s.Been.Remove(d.Item3)) s.Check = -1e9;
-s.Way = mine && (f & 2) != 0 ? _a : -1e9;
-if (mine && (f & 1) != 0 && s.P != null && s.P.EntityId == d.Item3) { if (_a - s.Ask > 5) s.Since = _a; s.Ask = _a; }
+s.Way = mine && (f & 2) != 0 && s.P != null && s.P.EntityId == d.Item3 ? _a : -1e9;
+if (mine && (f & 1) != 0 && s.P != null && s.P.EntityId == d.Item3) s.Ask = _a;
 else s.Ask = -1e9;
 AtcReceive(s.Con, f, mine);
 }
@@ -1516,13 +1527,13 @@ s.P = c; s.Ask = s.Sent = s.Check = -1e9; s.Shut = false;
 bool DockTaken(IMyShipConnector c, Dock s)
 {
 if (c.Status == MyShipConnectorStatus.Connected) { var o = c.OtherConnector; return o == null || o.EntityId != s.Con; }
-bool asks = DockAsks(s);
+bool asks = DockWants(s);
 if (c == _d && DronePort && _j != 0 && _a - _aT < 60 && !(asks && s.P == c)) return true;
 for (int i = 0; i < _f.Count; i++)
 {
 var o = _f[i];
 if (o == s || o.P != c) continue;
-if (DockWay(o) || DockAsks(o) && (!asks || s.P != c || o.Since < s.Since || o.Since == s.Since && i < _f.IndexOf(s))) return true;
+if (DockWay(o) || DockWants(o) && (!asks || s.P != c || o.Since < s.Since || o.Since == s.Since && i < _f.IndexOf(s))) return true;
 }
 return false;
 }
@@ -1545,7 +1556,7 @@ string t = "";
 for (int i = 0; i < _f.Count; i++)
 {
 var s = _f[i];
-t += (i > 0 ? "\n" : "") + "Port dla " + s.Name + ": ";
+t += (i > 0 ? "\n" : "") + "Port dla " + s.Name + " #" + (s.Con % 1000000).ToString("000000") + ": ";
 if (_a - s.Heard > 60) t += "milczy od " + ((_a - s.Heard) / 60).ToString("0") + " min";
 else if (s.P == null || s.P.Closed) t += "brak wolnego" + s.Why;
 else t += s.P.CustomName + (DroneHost(s.Con) != null ? ", w porcie" : s.Shut ? ", WYLOT ZASLONIETY" + s.Why : "") + (!DockAsks(s) ? "" : s.No.Length > 0 ? ", czeka: " + s.No : ", ma zgode");
@@ -2068,7 +2079,7 @@ AtcShip AtcGet(long id)
 }
 string AtcName(AtcShip s)
 {
-    if (s.Name.Length > 0) return AtcShort(s.Name, 27);
+    if (s.Name.Length > 0) return AtcShort(s.Name, 19) + " #" + (s.Id % 1000000).ToString("000000");
     string id = s.Id.ToString();
     return "STATEK #" + id.Substring(Math.Max(0, id.Length - 6));
 }

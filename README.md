@@ -10,6 +10,7 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
+| [WelderPaoloDock](WelderPaoloDock/Script.cs) | Spawarka pa0l0s z osobnym przydziałem wolnego portu, także dla kilku kopii tego samego blueprintu. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -25,13 +26,27 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 
 W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy i wymagania różnią się między skryptami — poniższa instrukcja dotyczy **Minerka**.
 
+## Kilka spawarek przy jednej matce — dokowanie 1.1
+
+Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](WelderPaoloDock/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
+
+We wszystkich tych skryptach pozostaw `DockChannel = "PaoloDock"` (także w Minerku). Wspólny kanał służy zgłoszeniom; odpowiedzi matka wysyła osobno do właściwego PB. Rozróżnia statki po rzeczywistym ID konektora, a LCD pokazuje także końcówkę ID przy nazwie. Nowa kopia blueprintu odrzuca odziedziczony port i matkę. Własny zapis tej samej spawarki zachowuje powiązanie po rekompilacji.
+
+Argument **`dock`** prosi o wolny, działający konektor matki z dostępnym wylotem. Zajęty poprzedni port jest zastępowany innym; przy braku dostępnych portów dron czeka i ponawia zgłoszenia. Matka rezerwuje port dla konkretnego drona, a zgody na manewr wydaje kolejno. Obsługuje maksymalnie `DockClients = 16` klientów; porzucone rezerwacje wygasają. Faktycznie podłączony statek nadal zajmuje swój port. Pierwsze ręczne podłączenie pozwala wskazać konkretną matkę, gdy w zasięgu jest ich kilka.
+
+Komendy spawarki: `dock` — powrót, `stop` — sterowanie ręczne, `wylot` — odlot obok bazy, `start` — budowanie, `reset` — reset zgłoszonych bloków **stacji budowy**, nie pamięci portów. Zachowano oryginalną obsługę pobierania komponentów i ładowania baterii.
+
+**Kanał budowy jest oddzielny:** `Channel = "SpeedyWelder"` obsługuje `.job`/`.weld`. Dwa osobne stanowiska budowy potrzebują różnych `Channel` w dronie i odpowiadających mu skryptach stanowiska, ale mogą korzystać z jednej matki i wspólnego `DockChannel`. Ten wariant rozdziela dokowanie; nie dodaje podziału bloków między dwóch spawaczy tego samego zlecenia. Stary `DroneChannel` matki pozostaje obsługą pojedynczego drona starszego protokołu i nie jest używany przez nowe spawarki.
+
+Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednoczesnych próśb, zajętych portów, wygaśnięcia rezerwacji, kopii blueprintu oraz odbioru osobnych odpowiedzi. Dokowanie fizyczne na serwerze wymaga sprawdzenia w grze.
+
 ## Panel kontroli doków matki
 
 Wgraj pełny [StartShipPaoloDock/Script.cs](StartShipPaoloDock/Script.cs) do PB matki. Na **tym samym gridzie** nazwij osobny LCD **`[SEAI] DOK`**. Zostanie wykryty automatycznie w ciągu 10 sekund; nie wymaga nowej komendy.
 
 Panel pokazuje ikony i liczbę połączonych statków, zgody na podejście, oczekujących, nazwy przydzielonych portów, ostatnie zgłoszenia RX i odpowiedzi TX oraz połączenia/odłączenia. Trzy statki na stronę; kolejne strony co 8 sekund. Nazwę obcego statku poznaje po fizycznym podłączeniu — wcześniej używa numeru jego konektora. Brak świeżego zgłoszenia przez 5 sekund oznacza brak sygnału, nawet gdy matka nadal nadaje odpowiedzi. Samo TX nie potwierdza odebrania wiadomości; „zadokowany” oznacza rzeczywisty stan Connected konektora.
 
-To dodatek informacyjny do dotychczasowego sterownika matki. Nie zmienia zasad zgód, wiadomości, przydzielania portów ani lotu. Włącza wyłącznie oznaczony LCD (także podczas ECO), rysuje raz na sekundę. Respektuje `Ignore` w nazwie panelu. Historia i liczniki dotyczą sesji PB. Kompilacja obu wersji i 107 sprawdzeń offline przeszły; wygląd i działanie na serwerze wymagają sprawdzenia w grze.
+Sam panel jest informacyjny: włącza wyłącznie oznaczony LCD (także podczas ECO) i rysuje raz na sekundę. Respektuje `Ignore` w nazwie panelu. Historia i liczniki dotyczą sesji PB. Wersja 1.1 sterownika dodatkowo poprawia rezerwacje portów opisane wyżej; zachowuje dotychczasowe sterowanie słońcem, energią, produkcją i lotem matki. Wygląd i działanie na serwerze wymagają sprawdzenia w grze.
 
 ## Minerek
 
@@ -106,4 +121,4 @@ Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w j
 
 Licencja projektu: **GNU GPLv3**, pełny tekst w [LICENSE.txt](LICENSE.txt).
 
-Warianty StartShip zachowują licencję MIT autora **pa0l0s**. Warunki znajdują się przy poszczególnych skryptach: [StartShip/LICENSE](StartShip/LICENSE), [StartShipSurvivalKit/LICENSE](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock/LICENSE](StartShipPaoloDock/LICENSE).
+Warianty StartShip i spawarka zachowują licencję MIT autora **pa0l0s**. Warunki znajdują się przy poszczególnych skryptach: [StartShip/LICENSE](StartShip/LICENSE), [StartShipSurvivalKit/LICENSE](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock/LICENSE](StartShipPaoloDock/LICENSE), [WelderPaoloDock/LICENSE](WelderPaoloDock/LICENSE).
