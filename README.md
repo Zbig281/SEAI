@@ -108,7 +108,7 @@ Rodzaj rudy jest zapamiętywany na podstawie urobku. Kamera wykrywa asteroidę i
 
 ### Ustawienia kopania
 
-Parametry znajdują się na samej górze kodu. Wartości w wersji **3.5.8**, zachowane z ostatniego skryptu użytkownika:
+Parametry znajdują się na samej górze kodu. Wartości w wersji **3.5.9**, zachowane z ostatniego skryptu użytkownika:
 
 | Parametr | Wartość | Znaczenie |
 |---|---:|---|
@@ -135,6 +135,10 @@ Na radarze **A** oznacza asteroidę, **M** matkę, a pionowe kreski pokazują wy
 Gdy dronka utknie albo wybierze nieprawidłowy ruch, użyj **`stop`**, następnie **`log`**. Otwórz **Dane własne / Custom Data jej bloku programowalnego** i skopiuj sekcję **`[SEAI FLIGHT LOG]`**. Log zawiera ostatnie 96 wpisów: fazę, cel, pozycję, ruch, masę oraz odczyty czujnika i kamer. Zatrzymanie automatu eksportuje go również automatycznie.
 
 **3.5.8 — oczekiwanie po rozładunku:** podczas przerwy na serwis log w Custom Data odświeża się co około 10 s, również przy wyłączonym sterowaniu lotem. Zapisuje poziom baterii, najmniej naładowaną baterię (`low`), moc ładowania (`inMW`), liczbę niepracujących baterii (`off`) oraz pozostałe litry i stosy ładunku (`cargoL`, `stacks`). LCD pokazuje otwór do wznowienia oraz przyczynę oczekiwania: rozładunek, ładowanie, niesprawną baterię lub zgodę matki. W takim oczekiwaniu wystarczy skopiować aktualny log bez `stop` — to polecenie anuluje automatyczny odlot.
+
+**3.5.9 — cofanie między otworami:** po każdym otworze Minerek wraca do jego wejścia na płaszczyźnie zapamiętanej przy rozpoczęciu serii i przesuwa się do następnego. Usunięto stały dodatkowy odjazd oraz wydłużanie cofania na podstawie samej obecności asteroidy w czujniku. Krótkie promienie kamer sprawdzają kierunek przesunięcia; lokalna przeszkoda albo 3 s bez postępu mogą nadal wywołać cofnięcie i ponowną próbę. Dodatkowy odstęp nie przechodzi na następne otwory. Płaszczyzna dna pozostaje wspólna. Te same zasady dotyczą ręcznego `kop` i serii rozpoczętej przez `start`; dokowanie i jego wyjście ze skały zachowują osobną trasę. Promienie są próbkami, nie pełnym modelem kolizji; przy braku gotowej kamery pozostaje reakcja na brak postępu. Zasięg i zoom kamer bez zmian.
+
+Walidacja 3.5.9: kompilacja Source/Script oraz **252 kontrole kopania i 319 radia/nawigacji/serwisu/logów** PASS. Nowa regresja nie przechodzi na 3.5.8: stara komenda dodaje odjazd już przy tworzeniu trasy. Sprawdzono serię 9 × 30 m z czujnikiem stale widzącym asteroidę i wolnymi promieniami bocznymi, reset dodatkowego odstępu, STOP/wznowienie przy wejściu, kamerę przy obróconym statku, przeszkodę za następnym otworem oraz modele występów skały i obciążenia. To testy offline; wersja wymaga potwierdzenia w grze.
 
 Warunki odlotu pozostają: puste kontenery, wiertła i konektor, każda bateria sprawna i naładowana do co najmniej 99,9%, zgoda matki i sprawny sprzęt. `M=Done` razem z `C=1` oznacza zakończone wycofanie i zaplanowany powrót do kopania, nie zakończenie całej serii. Poprzedni log urywał się przy podłączeniu; sam taki zapis nie ustala przyczyny późniejszego oczekiwania. Wersja 3.5.8 poprawia widoczność i rejestrację serwisu, nie zmienia tych warunków.
 

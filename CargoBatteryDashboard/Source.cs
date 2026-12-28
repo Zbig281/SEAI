@@ -1,4 +1,4 @@
-// SEAI / MINEREK 3.5.8 / KOPANIE + RADIO DOK + RADAR 3x3
+// SEAI / MINEREK 3.5.9 / KOPANIE + RADIO DOK + RADAR 3x3
 // ARGUMENTY (Run / Uruchom):
 // start - odlot, skan przodem, kopanie, powrot do matki.
 // kop - kop z BIEZACEJ pozycji i w BIEZACYM kierunku; bez szukania.
@@ -115,7 +115,7 @@ MapLoad();
 FlightLoad();
 MinerRecover();
 NavDiscover();NavResetProbes();
-FlightAdd("BOOT 3.5.8");
+FlightAdd("BOOT 3.5.9");
 if(minerMessage!="GOTOWY / start")minerLcdUntil=15;
 }
 public void Save(){Storage=(autoUnload?"unload=on":"unload=off")+DockStorage()+CycleStorage()+MapStorage()+FlightStorage()+MinerOwnership();}
@@ -223,7 +223,7 @@ void FlightExport()
 try{
 const string begin="[SEAI FLIGHT LOG]",end="[/SEAI FLIGHT LOG]";
 string data=Me.CustomData??"";int a=data.LastIndexOf(begin,StringComparison.Ordinal),b=a<0?-1:data.IndexOf(end,a,StringComparison.Ordinal);
-string block=begin+"\n3.5.8 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
+string block=begin+"\n3.5.9 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
 Me.CustomData=a>=0&&b>=a?data.Substring(0,a)+block+data.Substring(b+end.Length):data+"\n"+block;
 }catch{Echo("LOG: BLAD ZAPISU Custom Data PB");}
 }
@@ -2293,7 +2293,7 @@ return false;
 void NavMine(double surface)
 {
 navStage=NavStage.Off;navPaused=NavStage.Off;navAvoid=false;
-minerMission=new MinerRoute(minerSeat.GetPosition(),minerSeat.WorldMatrix,MinerHoles,MinerDepth,minerStep,Me.CubeGrid.EntityId,minerSeat.EntityId){ShiftBack=Math.Max(2,minerFront+1)};
+minerMission=new MinerRoute(minerSeat.GetPosition(),minerSeat.WorldMatrix,MinerHoles,MinerDepth,minerStep,Me.CubeGrid.EntityId,minerSeat.EntityId);
 minerMission.SetRock(Math.Max(0,surface-minerTip));minerActive=true;minerWarmup=0;
 minerResourceAge=minerRayAge=1;minerRayWait=0;MinerNewStage();MinerSetDrills(true);Save();minerMessage="KOPIE / OD POZYCJI STARTU";
 }
@@ -2424,7 +2424,7 @@ if(minerMission!=null&&minerMission.ShaftKnown&&minerMission.Phase!=MinerPhase.D
 {minerMessage="ZADANIE PRZERWANE: kontynuuj / dock";return;}
 if(minerSeat.GetShipSpeed()>.15){minerMessage="NAJPIERW ZATRZYMAJ STATEK";return;}
 minerMission=new MinerRoute(minerSeat.GetPosition(),minerSeat.WorldMatrix,
-MinerHoles,MinerDepth,minerStep,Me.CubeGrid.EntityId,minerSeat.EntityId){ShiftBack=Math.Max(2,minerFront+1)};
+MinerHoles,MinerDepth,minerStep,Me.CubeGrid.EntityId,minerSeat.EntityId);
 }
 minerGridId=Me.CubeGrid.EntityId;
 minerGridMin=Me.CubeGrid.Min;minerGridMax=Me.CubeGrid.Max;
@@ -2662,6 +2662,25 @@ bool MinerRockNear()
 foreach(var hit in minerDetected)if(!hit.IsEmpty()&&hit.Type==MyDetectedEntityType.Asteroid)return true;
 return false;
 }
+bool MinerShiftBlocked()
+{
+Vector3D position=minerSeat.GetPosition(),delta=minerMission.ShiftPoint(1)-position;
+if(delta.LengthSquared()<.01)return false;
+Vector3D direction=Vector3D.Normalize(delta),f=minerMission.Forward;
+Vector3D target=position+delta+direction*(Math.Max(minerWidth,minerHeight)*.5+.25);
+// Sensor sees the whole asteroid. Probe only the short lateral passage;
+// never infer local voxel contact from the asteroid's bounding box.
+for(int i=0;i<5;i++)
+{
+Vector3D offset=i==0?Vector3D.Zero:i==1?f*minerFront:i==2?-f*(minerLength-minerFront):
+minerMission.Up*(i==3?minerHeight*.5:-minerHeight*.5);
+MyDetectedEntityInfo hit;
+if(!NavRay(target+offset,out hit)||hit.IsEmpty()||hit.EntityId==Me.CubeGrid.EntityId||hit.Type==MyDetectedEntityType.FloatingObject||!hit.HitPosition.HasValue)continue;
+double front=Vector3D.Dot(hit.HitPosition.Value-position,f);
+if(front<=minerFront+.25&&front>=minerFront-minerLength-.25)return true;
+}
+return false;
+}
 void MinerShiftRetreat(bool brake=true)
 {
 Vector3D position=minerSeat.GetPosition();
@@ -2716,7 +2735,7 @@ MinerFly(Vector3D.Zero);return;
 }
 minerAlignAge=0;
 if(minerMessage=="WYROWNUJE KIERUNEK")minerMessage=MinerProgress();
-if(minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==1&&MinerRockNear())
+if(minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==1&&MinerShiftBlocked())
 {MinerShiftRetreat();return;}
 if(minerMission.Phase==MinerPhase.Survey)
 {
@@ -2780,9 +2799,6 @@ if(minerStageAge>20){MinerStop("ZMIANA OTWORU: BRAK HAMOWANIA / stop");return;}
 if(minerSeat.GetShipSpeed()>.08){MinerFly(Vector3D.Zero);return;}
 minerMission.ShiftStart=minerSeat.GetPosition();minerMission.ShiftBraking=false;MinerNewStage();
 }
-if(minerMission.Phase==MinerPhase.Shift&&minerMission.ShiftLeg==4&&MinerRockNear()&&
-Vector3D.Distance(minerSeat.GetPosition(),minerMission.Target)<Math.Max(2,minerStep*.5))
-{MinerShiftRetreat(false);if(!minerActive)return;}
 Vector3D target=minerMission.Target;
 Vector3D position=minerSeat.GetPosition();
 bool atDepth=minerMission.Phase==MinerPhase.Dig&&
@@ -2975,7 +2991,7 @@ public readonly double Depth,Spacing;
 public readonly int Count;
 public readonly long Grid,Controller;
 public int Hole,ShiftLeg;
-public double ShiftBack=3;
+public double ShiftBack;
 public Vector3D ShiftStart;
 public bool ShiftBraking;
 public bool ShiftAbort;
@@ -3004,7 +3020,7 @@ if(Phase==MinerPhase.Dig){StartBack(true);return;}
 if(Phase==MinerPhase.Back)
 {
 if(!ContinueAfterBack||Hole+1>=Count){Phase=MinerPhase.Done;return;}
-Hole++;ShaftKnown=false;ShiftLeg=0;ShiftAbort=false;Phase=MinerPhase.Shift;return;
+Hole++;ShaftKnown=false;ShiftLeg=0;ShiftBack=0;ShiftAbort=false;Phase=MinerPhase.Shift;return;
 }
 if(Phase==MinerPhase.Shift)
 {if(ShiftAbort)Phase=MinerPhase.Done;else if(ShiftLeg==4)ShiftLeg=1;else if(++ShiftLeg>2)Phase=MinerPhase.Survey;}
@@ -3087,7 +3103,7 @@ if(route.PausedPhase==MinerPhase.Survey)return Vector3D.Distance(position,route.
 if(route.PausedPhase!=MinerPhase.Shift||route.Hole<1)return false;
 Vector3D from=route.ShiftLeg==4?route.ShiftStart:route.ShiftLeg==3?route.Entry:route.ShiftPoint(route.ShiftLeg-1);
 Vector3D line=route.ShiftPoint(route.ShiftLeg)-from;
-if(line.LengthSquared()<.0001)return false;
+if(line.LengthSquared()<.0001)return Vector3D.Distance(position,from)<=corridor;
 double t=Math.Max(0,Math.Min(1,Vector3D.Dot(position-from,line)/line.LengthSquared()));
 return Vector3D.Distance(position,from+line*t)<=corridor;
 }
