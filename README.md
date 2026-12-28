@@ -1,5 +1,7 @@
 # SEAI — Space Engineers
 
+> **Spawarka 1.8.3 — wstrzymana po zgłoszeniu zniszczenia drona (28.12.2026).** Nie uruchamiaj tej wersji na kolejnej spawarce. Potwierdzono brak kontroli miejsca na obrót kadłuba podczas ustawiania kamery; dokładny przebieg incydentu nie został jeszcze ustalony. Wyniki offline opisane niżej nie potwierdzają działania w grze.
+
 Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
 
 Główny projekt to **Minerek** — dronka górnicza współpracująca ze statkiem matką przez protokół **PaoloDock**. Gotowy kod do wklejenia znajdziesz zawsze w pliku `Script.cs` wybranego skryptu.
