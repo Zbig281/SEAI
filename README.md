@@ -10,8 +10,8 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [WelderPaoloDock](WelderPaoloDock/Script.cs) | Spawarka 1.8: pełna partia komponentów, dobór zadań do cargo, poprawiony lot i odklinowanie. |
-| [WelderPrintStation](WelderPrintStation/Script.cs) | Stacja 1.3: przejście jednej komórki, zadania do materiałów drona, warstwy i wbudowany MAS 2319 bloków. |
+| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8: pełna partia komponentów, dobór zadań do cargo, poprawiony lot i odklinowanie. |
+| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3: przejście jednej komórki, zadania do materiałów drona, warstwy i wbudowany MAS 2319 bloków. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -29,7 +29,7 @@ W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy
 
 ## Kilka statków przy jednej matce — matka 1.2
 
-Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](WelderPaoloDock/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
+Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](Spawarka_PB/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
 
 **Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **1.8** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
 
@@ -48,8 +48,8 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 Aktualny zestaw: **spawarka 1.8 + stacja projektora 1.3**. Podmień oba PB; matka pozostaje bez zmian.
 
 1. Na spawarce uruchom `stop`.
-2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3](WelderPrintStation/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8](WelderPaoloDock/Script.cs).
+2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
+3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8](Spawarka_PB/Script.cs).
 4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, także poza portem. Nie używaj `reset` i nie przesuwaj istniejącej projekcji.
 
 Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, zgodny z `DroneChannel` matki. `.cargo` i `.cargo.reply` wymagają obu nowych wersji. Jedna aktywna spawarka na projekcję.
@@ -161,4 +161,4 @@ Kompilacja Source/Script Minerka przeszła offline. **216 kontroli kopania** ora
 
 Licencja projektu: **GNU GPLv3**, pełny tekst w [LICENSE.txt](LICENSE.txt).
 
-Warianty StartShip i spawarka zachowują licencję MIT autora **pa0l0s**. Warunki znajdują się przy poszczególnych skryptach: [StartShip/LICENSE](StartShip/LICENSE), [StartShipSurvivalKit/LICENSE](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock/LICENSE](StartShipPaoloDock/LICENSE), [WelderPaoloDock/LICENSE](WelderPaoloDock/LICENSE), [WelderPrintStation/LICENSE](WelderPrintStation/LICENSE).
+Warianty StartShip i spawarka zachowują licencję MIT autora **pa0l0s**. Warunki znajdują się przy poszczególnych skryptach: [StartShip/LICENSE](StartShip/LICENSE), [StartShipSurvivalKit/LICENSE](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock/LICENSE](StartShipPaoloDock/LICENSE), [Spawarka_PB/LICENSE](Spawarka_PB/LICENSE), [Projektor_Build_PB/LICENSE](Projektor_Build_PB/LICENSE).
