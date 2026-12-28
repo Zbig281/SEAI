@@ -1,4 +1,4 @@
-// SEAI SPAWARKA 1.6.1 / budowa jednego statku
+// SEAI SPAWARKA 1.7 / budowa jednego statku
 // WYCOFANIE MAX 30 m lacznie: po czesci i przy zmianie strony; kamery/sensor sprawdzaja dalszy objazd.
 // Argumenty: start / kontynuuj = buduj lub wznow z miejsca; dock = wroc; stop = przerwij; wylot = odlec obok; reset = wyzeruj zgloszenia budowy; odblokuj = wydostan sie powoli i wroc do portu.
 // Kompilacja nie uruchamia lotu. Start dziala tez poza dokiem; odblokuj uzywa kamer i sensora.
@@ -23,7 +23,7 @@ const double ReadyCharge = 0.50;       // battery level needed to leave the port
 const double MaxPush = 0.9;            // share of the thrust and of the battery power it uses
 const double AttitudeSign = -1;        // SE gyro override polarity; 1 if the drone turns away
 const double ConnectorFace = 0.5;      // m from the centre of the drone's connector to its face
-const double MaxCargoKg = 10000;       // kg of components taken along
+static readonly double MaxCargoKg = 0; // 0 = pojemnosc kontenera; >0 = dodatkowy limit kg komponentow
 static readonly bool ScrapToBase = true; // scrap from repairs goes to the mother ship, out into space only when she has no room; false = always out
 static readonly bool OrderParts = true; // orders missing components from the assemblers of the mother ship
 const double WorkCharge = 0.60;        // battery level needed to go to work
@@ -189,12 +189,12 @@ var f=d.Item2.Split('|');if(f.Length<(ship?11:9)||f[0]!="W1"||ship&&f[10]!=_M.To
 var real=f[5].Split(',');ReturnBounds(j.Grid,Cell(real,0),Cell(real,3));var b=f[6].Split(',');Vector3D lo=Vector3D.Transform((Vector3D)Cell(b,0)*2.5,j.Grid),hi=Vector3D.Transform((Vector3D)Cell(b,3)*2.5,j.Grid);_aS=(lo+hi)/2;_aT=Vector3D.Distance(lo,
 hi)/2+2.2+Lift+6;_bh=true;}}void Choose(){if(recoveryActive)return;if(_b==St.Build&&(GoMustClearSite()||_u!=Ph.Go||_aQ||siteLane&&_bh&&Vector3D.Distance(_k,_aS)<_aT+4))return;bool heard=_a-_G.T<5;bool want=heard&&_G.Job&&(_G.Mine
 ||_G.Free&&(_b!=St.Build||_a-_G.FreeT>5));if(want)_b7=_a;bool fix=_r&&(want||_i&&_a-_b7<10&&(!heard||_G.Mine||_G.Free));if(fix==_i)
-return;_i=fix;Save();Log(fix?"NAPRAWA statku":"koniec naprawy");_z=_am=_v=-1;_s.Clear();_bn.Clear();_ax=_ba=_a;var j=fix?_G:_bi;_P
+return;_i=fix;Save();Log(fix?"NAPRAWA statku":"koniec naprawy");_z=_am=_v=-1;_s.Clear();_bn.Clear();cargoPlanText=null;_ax=_ba=_a;var j=fix?_G:_bi;_P
 =j.F!=null;_F=j.T;if(_P)Apply(j);if(!fix){_ab=_aS;_Y=_aT;}if(!fix&&_b==St.Build&&_e.Length==0&&_a-_bi.T>5)_e="naprawione";}void Apply(Feed
 j){var f=j.F;j.New=false;_S=j.Grid;_F=j.T;_P=true;_cb=j.Shift;_av=j.Mine;_bl=int.Parse(f[1]);_az=int.Parse(f[2]);_aB=f[3]=="1";_Z=f[4];
 var b=f[5].Split(',');_b8=Cell(b,0);_b9=Cell(b,3);if(!_i){_ab=_aS;_Y=_aT;}b=f[7].Split(';');int was=_v;_s.Clear();if(b.Length<7)_v=-1;else{
 _v=int.Parse(b[0]);_bk=Cell(b[1].Split(','),0);_aV=Cell(b[2].Split(','),0);_aW=int.Parse(b[3]);_bm=int.Parse(b[4]);_bG=b[5];Parts(b[6],_s);
-_ca=b.Length>7?int.Parse(b[7])/10.0:0;}if(_v!=was)_am=-1;_bn.Clear();b=f[8].Split(';');for(int i=0;i<b.Length;i++)Parts(b[i],_bn);}static Vector3I
+_ca=b.Length>7?int.Parse(b[7])/10.0:0;}if(_v!=was)_am=-1;ReadCargoPlan(f[8]);}static Vector3I
 Cell(string[]f,int i){return new Vector3I(int.Parse(f[i]),int.Parse(f[i+1]),int.Parse(f[i+2]));}static void Parts(string s,List<Need>to){var f=s.Split(',');for(int
 i=0;i<f.Length;i++){int k=f[i].IndexOf('*');if(k>0)to.Add(new Need{Part=f[i].Substring(0,k),Count=int.Parse(f[i].Substring(k+1))});}}Vector3D At(Vector3I c){return
 Vector3D.Transform((Vector3D)c*2.5,_S);}bool Welder(){for(int i=0;i<_p.Count;i++)if(Ok(_p[i]))return true;return false;}const string OtherBuilds="buduje inny dron, czekam na kolej",
@@ -246,9 +246,9 @@ Item(string part){return MyItemType.MakeComponent(part);}int Have(string part){i
 n;}int Stock(){int n=0;for(int i=0;i<_w.Count;i++){_h.Clear();_w[i].GetItems(_h);for(int j=0;j<_h.Count;j++)if(_h[j].Type.TypeId.EndsWith("_Component"))
 n+=(int)_h[j].Amount;}return n;}static int Sum(List<Need>a){int n=0;for(int i=0;i<a.Count;i++)n+=a[i].Count;return n;}bool Enough(){if(_s.Count==0)return true;
 if(Have(_s[0].Part)==0)return false;double kg=0,m3=0;bool all=true;_ae.Clear();for(int i=0;i<_s.Count;i++){Add(_s[i],_s[i].Count,ref kg,ref m3);if(Have(_s[i].Part)
-<_ae[_s[i].Part])all=false;}return all||Cargo()>0.85&&(kg>MaxCargoKg||m3>Room);}void Add(Need n,int count,ref double kg,ref double m3){int w;_ae.TryGetValue(n.Part,
+<_ae[_s[i].Part])all=false;}return all||Cargo()>0.85&&(kg>CargoMassLimit||m3>Room);}void Add(Need n,int count,ref double kg,ref double m3){int w;_ae.TryGetValue(n.Part,
 out w);_ae[n.Part]=w+count;var f=Item(n.Part).GetItemInfo();kg+=count*f.Mass;m3+=count*f.Volume;}double Room{get{return _x!=null?(double)_x.MaxVolume*0.98
-:0;}}double Cargo(){double kg=0;for(int i=0;i<_w.Count;i++)kg+=(double)_w[i].CurrentMass;return Math.Max(kg/MaxCargoKg,_x!=null&&Room>0?(double)_x.CurrentVolume
+:0;}}double Cargo(){double kg=0;for(int i=0;i<_w.Count;i++)kg+=(double)_w[i].CurrentMass;return Math.Max(kg/CargoMassLimit,_x!=null&&Room>0?(double)_x.CurrentVolume
 /Room:1);}void Inventories(){_w.Clear();_K.Clear();_aD.Clear();_bp.Clear();_x=null;var other=Attached?_d.OtherConnector:null;GridTerminalSystem.GetBlocks(_bN);
 for(int i=0;i<_bN.Count;i++){var b=_bN[i];if(!Ok(b)||b.InventoryCount==0)continue;if(b.IsSameConstructAs(Me)){if(!(b is IMyCargoContainer||b is IMyShipWelder||
 b is IMyShipConnector))continue;var v=b.GetInventory(0);_w.Add(v);if(b is IMyCargoContainer&&(_x==null||v.MaxVolume>_x.MaxVolume))_x=v;}else if(other!=
@@ -268,11 +268,11 @@ for(int k=0;k<_h.Count;k++)if(Junk(_h[k])){any=true;_w[i].TransferItemTo(c,_h[k]
 true;_al=false;_c="";_U=_a;Log("ZLOM wyrzucony");return false;}bool _bg;double _bD;void Load(){if(_a-_ak>20||_x==null){_ak=_a;Inventories();
 }if(_e.Length>0)_e="";string no=Blocked();if(no!=null){_c=no;_bb=_a;return;}if(_x==null){_c="brak kontenera";return;}if(!Welder()){_c="uszkodzona spawarka";
 return;}double kg=0,m3=0;_ae.Clear();_bj=false;Fill(_s,ref kg,ref m3);var must=new List<Need>();foreach(var w in _ae)must.Add(new Need{Part=w.Key,Count=
-w.Value});if(!_bj)Fill(_bn,ref kg,ref m3);_h.Clear();_x.GetItems(_h);for(int i=0;i<_h.Count;i++){var it=_h[i];int w=0;if(Junk(it))continue;
+w.Value});FillCargoPlan(ref kg,ref m3);if(!_i){must.Clear();foreach(var planned in _ae)must.Add(new Need{Part=planned.Key,Count=planned.Value});}_h.Clear();_x.GetItems(_h);for(int i=0;i<_h.Count;i++){var it=_h[i];int w=0;if(Junk(it))continue;
 bool part=it.Type.TypeId.EndsWith("_Component");if(part)_ae.TryGetValue(it.Type.SubtypeId,out w);int more=part?(int)it.Amount-w:(int)Math.Ceiling((double)it.Amount);
 if(more<=0)continue;for(int j=0;j<_K.Count;j++)if(_K[j].CanItemsBeAdded(more,it.Type)&&_x.CanTransferItemTo(_K[j],it.Type)&&_x.TransferItemTo(_K[j],
 it,more)){_bg=true;return;}}bool ok=true;for(int i=0;i<must.Count;i++)if(Have(must[i].Part)<must[i].Count)ok=false;if(_a-_ck>2)_cl=_a;_ck=_a;bool path
-=true,late=ok&&_a-_cl>12,order=OrderParts&&_a-_cn>3;if(order)_aE="";_aX="";foreach(var w in _ae){int lack=w.Value-Have(w.Key);if(late||lack<=0)continue;
+=true,late=_i&&ok&&_a-_cl>12,order=OrderParts&&_a-_cn>3;if(order)_aE="";_aX="";foreach(var w in _ae){int lack=w.Value-Have(w.Key);if(late||lack<=0)continue;
 var type=Item(w.Key);int stock=0;for(int j=0;j<_K.Count;j++){int there=(int)_K[j].GetItemAmount(type);if(there<=0)continue;stock+=there;if(!_K[j].CanTransferItemTo(_x,
 type)){path=false;continue;}var item=_K[j].FindItem(type);if(item.HasValue&&_K[j].TransferItemTo(_x,item.Value,Math.Min(lack,(int)item.Value.Amount))){_bg
 =true;_bb=_a;_c="laduje komponenty";return;}}if(order&&lack>stock)Order(w.Key,lack-stock);}if(order)_cn=_a;for(int i=0;i<must.Count;i++){int lack=must[i].Count
@@ -287,7 +287,7 @@ i++){var a=_bp[i];if(!Ok(a)||a.Mode!=MyAssemblerMode.Assembly||!a.CanUseBlueprin
 if(best==null||_aF.Count<least){best=a;least=_aF.Count;}}}if(count>0&&best!=null){best.AddQueueItem(id,(MyFixedPoint)count);Log("ZLECAM "+part+" "+count+" w "
 +best.CustomName);busy=true;}string s=count>0&&best==null?", nie ma wolnej montowni do "+part:busy?", zlecone montowni":", montownia stoi (brak sztabek albo pradu?)";
 if(_aE.Length==0||_aE==", zlecone montowni")_aE=s;}void Fill(List<Need>list,ref double kg,ref double m3){for(int i=0;i<list.Count&&!_bj;i++){var f=Item(list[i].Part).GetItemInfo();
-int n=list[i].Count;int fit=(int)Math.Min(n,Math.Min((MaxCargoKg-kg)/f.Mass,(Room-m3)/f.Volume));if(fit<n)_bj=true;if(fit>0)Add(list[i],fit,ref kg,ref m3);}}void
+int n=list[i].Count;int fit=(int)Math.Min(n,Math.Min((CargoMassLimit-kg)/f.Mass,(Room-m3)/f.Volume));if(fit<n)_bj=true;if(fit>0)Add(list[i],fit,ref kg,ref m3);}}void
 Charge(){int full=-1;for(int i=0;i<_j.Count;i++)if(Ok(_j[i])&&_j[i].Enabled&&(full<0||Level(_j[i])>Level(_j[full])+(_j[full].ChargeMode==ChargeMode.Auto
 ?0.1:0)))full=i;for(int i=0;i<_j.Count;i++){if(!Ok(_j[i]))continue;var m=i!=full&&!_y&&Level(_j[i])<0.99?ChargeMode.Recharge:ChargeMode.Auto;if(_j[i].ChargeMode
 !=m)_j[i].ChargeMode=m;}}static double Level(IMyBatteryBlock b){return b.MaxStoredPower>0?b.CurrentStoredPower/b.MaxStoredPower:0;}const string LogHead="=== DZIENNIK DRONA ===";
@@ -305,13 +305,13 @@ _T.Z;if(_z>=0||_u==Ph.Exit)s+=" | do celu "+F(_ch)+" w bok "+F(_ci)+" m (osie st
 +Deg(_A,_B);s+=" | sygnal stacji "+(_a-_F).ToString("0")+" s temu";}if(Flying)s+=" | v "+F(_m.Length())+" chce "+F(_aU.Length())+" m/s ciag "+(push*100).ToString("0")
 +"% masa "+(_V/1000).ToString("0.0")+" t acc "+F(_W)+" silniki "+_ar+"/"+_ap+" gyro "+_af;return s;}static string F(double x){return x.ToString("0.00");
 }static string Deg(Vector3D a,Vector3D b){return(Math.Acos(MathHelper.Clamp(Vector3D.Dot(a,b),-1,1))*180/Math.PI).ToString("0.0");}void Tell(){string name=recoveryActive?"ODKLINOWANIE":_b==St.Build&&_u==Ph.Exit?"WYLOT Z BUDOWY":_i&&
-_b==St.Build?"NAPRAWIA":Names[(int)_b];var sb=new StringBuilder("WELDER DRONE 1.6.1\n");sb.Append(name);if(_c.Length>0)sb.Append(" (").Append(_c).Append(')');sb.Append("\nBateria ").Append((_D
+_b==St.Build?"NAPRAWIA":Names[(int)_b];var sb=new StringBuilder("WELDER DRONE 1.7\n");sb.Append(name);if(_c.Length>0)sb.Append(" (").Append(_c).Append(')');sb.Append("\nBateria ").Append((_D
 *100).ToString("0")).Append("%  masa ").Append((_V/1000).ToString("0.0")).Append(" t");if(_Q)sb.Append("\nDo portu ").Append(Vector3D.Distance(_k,_l.Translation).ToString("0")).Append(" m");
 sb.Append(!Fresh?"\nBRAK SYGNALU PORTU: "+(_a-_a5<15?_by:(_b==St.Idle&&_M!=0&&!Attached?"moja baza milczy. Jesli to inna baza niz ostatnio albo ma nowy PB, daj mi dock. "
 :"")+"Nic nie odbieram na "+DockChannel+". Sprawdz linie Port drona na panelu PB bazy, "+(Attached?"":"antene bazy, ")+"wlasciciela obu PB"):!Open?"\nPORT ZAJETY ALBO BEZ PRADU"
 :Barred?"\nWYLOT Z PORTU ZASLONIETY":"");if(_b==St.Build&&_o)sb.Append("\nczeka na blok od stacji");if(_ao.Length>0)sb.Append("\nBRAKUJE: ").Append(_ao);
 if(_r||_b==St.Build){if(_i)sb.Append("\nNaprawa bazy, uszkodzone bloki: ").Append(_bl);else if(_P)sb.Append("\nBudowa: stoi ").Append(_az-_bl).Append(" z ").Append(_az);
-if(_b==St.Build&&_u!=Ph.Exit&&!recoveryActive)sb.Append("\n").Append(_u==Ph.Go?"leci do: ":_u==Ph.In?"podchodzi do: ":_u==Ph.Work?"spawa: ":"odsuwa sie, ").Append(_bG);sb.Append("\nLadunek ").Append((Cargo()
+if(_b==St.Build&&_u!=Ph.Exit&&!recoveryActive)sb.Append("\n").Append(_u==Ph.Go?"leci do: ":_u==Ph.In?"podchodzi do: ":_u==Ph.Work?"spawa: ":"odsuwa sie, ").Append(_bG);sb.Append("\nPartia: ").Append(cargoBatchBlocks).Append(" blokow / ").Append((cargoBatchVolume*1000).ToString("0")).Append(" L");sb.Append("\nLadunek ").Append((Cargo()
 *100).ToString("0")).Append('%');}sb.Append("\n\nKomendy: start kontynuuj wylot dock stop reset odblokuj\nCzas ").Append(Runtime.LastRunTimeMs.ToString("0.00")).Append(" ms, instr. ").Append(Runtime.CurrentInstructionCount);
 _br=sb.ToString();try{Draw();}catch(Exception){_O=null;}string hud=!HudStatus&&_b!=St.Dead?"":"Dron: "+name+(_b==St.Dead?": "+_c:"")+(_b!=St.Docked&&_D
 <0.1?" SOS MALO PRADU":"");for(int i=0;i<_C.Count;i++)if(Ok(_C[i])&&_C[i].HudText!=hud)_C[i].HudText=hud;}enum Mood{None,Work,Ready,Rest,Wait,Broken}
@@ -1135,4 +1135,37 @@ bool ReturnFlight(Vector3D goal, Vector3D frameVelocity)
     _c = "OMIJAM BUDOWE / " + (returnIndex + 1) + "/" + returnPath.Count + " / " + F(distance) + " m";
     ReturnDrive(direction * speed);
     return true;
+}
+
+// Przydzial calej partii wedlug objetosci oraz kolejnych zlecen stacji.
+readonly List<List<Need>> cargoJobs = new List<List<Need>>();
+string cargoPlanText;
+int cargoBatchBlocks;
+double cargoBatchVolume;
+double CargoMassLimit { get { return MaxCargoKg > 0 ? MaxCargoKg : double.MaxValue; } }
+void ReadCargoPlan(string plan)
+{
+if (plan == cargoPlanText) return;
+cargoPlanText = plan; _bn.Clear(); cargoJobs.Clear();
+var rows = plan.Split(';');
+for (int i = 0; i < rows.Length; i++)
+{
+var job = new List<Need>(); Parts(rows[i], job); _bn.AddRange(job);
+if (job.Count > 0) cargoJobs.Add(job);
+}
+}
+void FillCargoPlan(ref double kg, ref double volume)
+{
+cargoBatchBlocks = _s.Count > 0 ? 1 : 0;
+if (_i) Fill(_bn, ref kg, ref volume);
+else
+{
+for (int i = 0; i < cargoJobs.Count && !_bj; i++)
+{
+double before = volume;
+Fill(cargoJobs[i], ref kg, ref volume);
+if (volume > before) cargoBatchBlocks++;
+}
+}
+cargoBatchVolume = volume;
 }

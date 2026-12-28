@@ -1,4 +1,4 @@
-// SEAI STACJA DRUKOWANIA 1.1 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
+// SEAI STACJA DRUKOWANIA 1.2 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
 // Cala lista jest w tym kodzie. Wklej calosc do EDIT; Custom Data nie wymaga zmiany.
 // Projektor: blueprint Workshop 3619923340. Argument reset: zapomnij zgloszenia blokow. Start/stop na PB SPAWARKI.
 // ------- CONFIG -------
@@ -9,6 +9,8 @@ const float BeaconRange = 1000;        // m, if the station has one; 0 = beacon 
 const int ListRowsPerRun = 100; // gorny limit wierszy listy na przebieg
 const int BlocksPerRun = 60;           // blocks checked in one run
 const int Clear = 1;                   // free cells on every side of the way of the drone, which is one cell wide
+static readonly int BuildLayerAxis = -1; // -1 = dlugosc blueprintu; 0 = X, 1 = Y, 2 = Z (osie blueprintu)
+static readonly int BuildLayerDirection = 0; // 0 = od konca blizszego poczatkowi budowy; 1 = min -> max, -1 = max -> min
 // ----------------------
 class Kind { public string Type, Sub; public int[] Part, Count; public int Critical; }
 class Block
@@ -73,7 +75,7 @@ void Marks(string s, HashSet<int> to, int per)
 var f = s.Split(','); int k;
 for (int i = 0; i < f.Length; i++) if (int.TryParse(f[i], out k) && k >= 0 && k < _a.Count * per) to.Add(k);
 }
-public void Save() { if (listLoading || _R.Length > 0) return; Storage = _q + _a.Count + "|" + string.Join(",", _k) + "|" + string.Join(",", _l) + "|" + _B; }
+public void Save() { if (listLoading || _R.Length > 0) return; layerSavePending = false; Storage = _q + _a.Count + "|" + string.Join(",", _k) + "|" + string.Join(",", _l) + "|" + _B + LayerStorage(); }
 public void Main(string argument, UpdateType updateSource)
 {
 _e += Runtime.TimeSinceLastRun.TotalSeconds;
@@ -85,7 +87,7 @@ Echo(progress); Screen(progress);
 Runtime.UpdateFrequency = UpdateFrequency.Update10;
 return;
 }
-if (argument != null && argument.Trim().ToLower() == "reset") { _k.Clear(); _l.Clear(); Save(); }
+if (argument != null && argument.Trim().ToLower() == "reset") { _k.Clear(); _l.Clear(); LayerReset(); Save(); }
 Listen();
 _h = _R;
 if (_h.Length == 0) _h = FindProjector();
@@ -100,6 +102,7 @@ Send();
 }
 else { _b = -1; _g = _j = false; _m = 0; _p = -1; }
 if (_e - _ac >= 1 || _h != _ad || !string.IsNullOrWhiteSpace(argument)) { _ac = _e; _ad = _h; Show(); }
+if (layerSavePending) Save();
 Echo(_ae);
 Echo("\nCzas " + Runtime.LastRunTimeMs.ToString("0.00") + " ms, instr. " + Runtime.CurrentInstructionCount);
 Runtime.UpdateFrequency = placeAt < 0 && _e - _A > 90 && (_g || _h.Length > 0) ? UpdateFrequency.Update100 : UpdateFrequency.Update10;
@@ -186,6 +189,7 @@ if (_E != 0 && _E != listCount) throw new Exception("plan niepelny");
 for (int n = 0; n < ListRowsPerRun && WorkBudget && listCheck < _a.Count; n++, listCheck++)
 {
 var b = _a[listCheck];
+layerLo = Vector3I.Min(layerLo, b.Lo); layerHi = Vector3I.Max(layerHi, b.Hi);
 if (Vector3I.Min(b.Lo, b.Hi) != b.Lo || Vector3I.Dot(b.Look, b.Head) != 0) throw new Exception("geometria");
 for (int j = 0; j < b.Near.Length; j++)
 {
@@ -210,7 +214,8 @@ listLinks.Clear();
 }
 listLoading = false;
 var a = (Storage ?? "").Split('|');
-if (a.Length == 4 && a[0] == _q + _a.Count) { Marks(a[1], _k, 1); Marks(a[2], _l, 6); int.TryParse(a[3], out _B); }
+LayerInit();
+if (a.Length >= 4 && a[0] == _q + _a.Count) { Marks(a[1], _k, 1); Marks(a[2], _l, 6); int.TryParse(a[3], out _B); LayerLoad(a); }
 }
 catch (Exception e) { listLoading = false; _R = "LISTA USZKODZONA: " + e.Message; }
 }
@@ -279,6 +284,7 @@ return any == null ? "BRAK PROJEKTORA na tym gridzie (po dobudowaniu kliknij Rec
 if (p == _d && p.ProjectionOffset == _G && p.ProjectionRotation == _u && p.Position == _H) return PlaceStep();
 
 _d = p; _c = p.CubeGrid; _G = p.ProjectionOffset; _u = p.ProjectionRotation; _H = p.Position;
+LayerPlacement();
 _b = -1; _g = _j = false; _m = 0; _p = -1;
 Place();
 return PlaceStep();
@@ -343,9 +349,7 @@ void Scan()
 for (int n = 0; n < BlocksPerRun && WorkBudget && _b < _a.Count; n++, _b++)
 {
 var b = _a[_b];
-St was = b.S;
 SetState(_b, Look(b));
-if (_g && was == St.Missing && b.S == St.There && _e - _Y < 10 && _k.Add(_b)) Save();
 if (!_g) b.Start = AtStation(b);
 if (b.S == St.Missing) _y++;
 else if (b.S == St.Wrong) { _y++; _W++; }
@@ -379,6 +383,7 @@ return false;
 }
 void Compare()
 {
+LayerDirection();
 _g = true; _I = _s == 0;
 if (_r == int.MinValue)
 for (int i = 0; i < _a.Count; i++) if (_a[i].Start) { _r = _a[i].Min[_i]; break; }
@@ -399,13 +404,14 @@ _Z = d.Item2 == 1 ? d.Item1 : -1;
 if (d.Item2 == 1) _Y = _e;
 if (d.Item3 == _B) continue;
 _B = d.Item3;
-if (d.Item2 == 9) { _k.Clear(); _l.Clear(); }
+if (d.Item2 == 9) { _k.Clear(); _l.Clear(); LayerReset(); }
 if (d.Item1 >= 0 && d.Item1 < _a.Count)
 {
 if (d.Item2 == 1) _k.Add(d.Item1);
 else if (d.Item2 == 2) _k.Remove(d.Item1);
 else if (d.Item2 == 3 && d.Item1 == _f) for (int n = 0; n < 6; n++) if (Dirs[n] == _P) _l.Add(d.Item1 * 6 + n);
 }
+LayerReport(d.Item1, d.Item2);
 Save();
 }
 }
@@ -418,7 +424,11 @@ _f = _g && (_j || _I) ? _p : -1;
 _aa = _X; _P = _L;
 }
 if (_e - _O < 0.3) return;
-if (_f >= 0) SetState(_f, Look(_a[_f]));
+if (_f >= 0)
+{
+SetState(_f, Look(_a[_f]));
+if (!Busy && !LayerPending(_f)) { if (layerJob == _f) { layerJob = -1; Save(); } _p = _f = -1; }
+}
 var sb = new StringBuilder("W1|");
 int left = _a.Count - totalThere; bool rest = totalUnfinished > 0 || _k.Count > 0;
 sb.Append(left).Append('|').Append(_a.Count).Append('|').Append(_g && _j && left == 0 && !rest ? 1 : 0).Append('|');
@@ -447,8 +457,8 @@ sb.Append(first ? "" : ",").Append(c).Append('*').Append(n); first = false; _C.R
 if (Deep(b) > 0) sb.Append(';').Append(Deep(b));
 }
 sb.Append('|');
-for (int i = 0, n = 0; i < _o.Count && n < 40; i++)
-if (_o[i] != _f && _a[_o[i]].S == St.Missing) { if (n++ > 0) sb.Append(';'); Recipe(sb, _a[_o[i]]); }
+for (int i = 0, n = 0; i < _o.Count && n < 512 && WorkBudget; i++)
+if (_o[i] != _f && LayerPending(_o[i]) && _a[_o[i]].S != St.Wrong) { if (n++ > 0) sb.Append(';'); LayerRecipe(sb, _a[_o[i]]); }
 string t = sb.ToString();
 if (t == _ab && _e - _O < 1) return;
 _ab = t; _O = _e;
@@ -459,38 +469,52 @@ void Recipe(StringBuilder sb, Block b)
 {
 for (int i = 0; i < b.K.Part.Length; i++) sb.Append(i == 0 ? "" : ",").Append(_x[b.K.Part[i]]).Append('*').Append(b.K.Count[i]);
 }
-bool Undone(int i) { var s = _a[i].S; return s == St.Unfinished || s == St.There && _k.Contains(i); }
+bool Undone(int i) { var s = _a[i].S; return s == St.Unfinished || s == St.There && (!layerVerified.Contains(i) || _k.Contains(i)); }
 int sortAt = -1, sortCopy;
 bool sortDirty;
 readonly SortedList<double, int> sortedWork = new SortedList<double, int>(), sortedMissing = new SortedList<double, int>();
+readonly List<int> nextWork = new List<int>(), nextMaterials = new List<int>();
 bool Sort()
 {
 if (sortAt < 0)
 {
-_n.Clear(); _o.Clear(); sortedWork.Clear(); sortedMissing.Clear();
+nextWork.Clear(); nextMaterials.Clear(); sortedWork.Clear(); sortedMissing.Clear();
+LayerDirection(); layerIndex = int.MaxValue; layerSupport = false; layerNote = "";
+supportQueue.Clear(); Array.Clear(supportSeen, 0, supportSeen.Length);
 _J = _w = _K = sortCopy = 0; _M = ""; sortAt = 0; sortDirty = false;
 }
 for (int n = 0; n < ListRowsPerRun && WorkBudget && sortAt < _a.Count; n++, sortAt++)
 {
 int i = sortAt; var b = _a[i];
+if (LayerPending(i)) layerIndex = Math.Min(layerIndex, LayerOf(i));
 if (b.S == St.Done && _k.Remove(i)) sortDirty = true;
-if (Undone(i)) { sortedWork.Add(Rank(i), i); continue; }
+if (Undone(i)) { sortedWork.Add(Rank(i), i); sortedMissing.Add(Rank(i), i); continue; }
 if (b.S != St.Missing) continue;
 double rank = Rank(i); sortedMissing.Add(rank, i);
-if (_s == 0 && b.Start || Hangs(b)) { sortedWork.Add(rank, i); _K++; }
+if (b.Start || Hangs(b)) { sortedWork.Add(rank, i); _K++; }
 }
 if (sortAt < _a.Count) return false;
 for (int n = 0; n < ListRowsPerRun && WorkBudget && sortCopy < Math.Max(sortedWork.Count, sortedMissing.Count); n++, sortCopy++)
 {
-if (sortCopy < sortedWork.Count) _n.Add(sortedWork.Values[sortCopy]);
-if (sortCopy < sortedMissing.Count) _o.Add(sortedMissing.Values[sortCopy]);
+if (sortCopy < sortedWork.Count && LayerOf(sortedWork.Values[sortCopy]) == layerIndex) nextWork.Add(sortedWork.Values[sortCopy]);
+if (sortCopy < sortedMissing.Count)
+{
+int id = sortedMissing.Values[sortCopy]; nextMaterials.Add(id);
+if (LayerOf(id) == layerIndex) SupportSeed(id);
+}
 }
 if (sortCopy < Math.Max(sortedWork.Count, sortedMissing.Count)) return false;
+_n.Clear(); _n.AddRange(nextWork); _o.Clear(); _o.AddRange(nextMaterials);
 sortAt = -1; if (sortDirty) Save(); return true;
 }
 void SetState(int i, St state)
 {
 St old = _a[i].S;
+bool marksChanged = false;
+if (state == St.Missing || state == St.Wrong) marksChanged = layerVerified.Remove(i);
+if (state == St.There && !layerVerified.Contains(i)) marksChanged |= _k.Add(i);
+if (state == St.Done) marksChanged |= _k.Remove(i);
+if (marksChanged) layerSavePending = true;
 if (old == state) return;
 if (old != St.Missing && old != St.Wrong) totalThere--;
 if (old == St.Unfinished) totalUnfinished--;
@@ -501,24 +525,6 @@ if (state == St.Unfinished) totalUnfinished++;
 if (state == St.Wrong) totalWrong++;
 }
 
-double Rank(int i)
-{
-var b = _a[i];
-if (b.S != St.Missing) return i - 1e6;
-if (b.Turn >= 0) return b.Turn;
-if (_r == int.MinValue) return i;
-int l = Math.Max(Math.Abs(b.Min[_i] - _r), Math.Abs(b.Max[_i] - _r));
-return l * 1000 + i * 0.001;
-}
-void Pick()
-{
-if (_J >= _n.Count) { _p = -1; _v = _w; _z = _M; _b = -1; return; }
-int i = _n[_J++];
-Vector3I cell, dir;
-if (Way(i, out cell, out dir)) { _p = i; _X = cell; _L = dir; _v = 0; _z = ""; _b = -1; return; }
-_w++;
-if (_w < 4) _M += (_w > 1 ? ", " : "") + Name(_a[i]);
-}
 bool Way(int i, out Vector3I cell, out Vector3I dir) { return Way(i, 2, false, out cell, out dir) || Way(i, 1, false, out cell, out dir) || Way(i, 0, false, out cell, out dir) || Way(i, 2, true, out cell, out dir) || Way(i, 0, true, out cell, out dir); }
 bool Way(int i, int calm, bool hole, out Vector3I cell, out Vector3I dir)
 {
@@ -570,10 +576,16 @@ return false;
 bool Free(Vector3I c, int d, bool hole)
 {
 Vector3I f = Dirs[d], r = Dirs[(d + 2) % 6], u = Dirs[(d + 4) % 6], lo = _c.Min - 1, hi = _c.Max + 1;
-if (hole) { c += f; if (_c.CubeExists(c)) return false; }
-for (c += f; c.IsInsideInclusiveEnd(lo, hi); c += f)
+if (virtualBlock >= 0) { lo = Vector3I.Min(lo, _a[virtualBlock].Min - 1); hi = Vector3I.Max(hi, _a[virtualBlock].Max + 1); }
+if (hole) { c += f; if (SiteCubeExists(c)) return false; }
+int axis = d / 2;
+// Start outside the real bounds may still point INTO the structure.
+for (c += f; d % 2 == 0 ? c[axis] <= hi[axis] : c[axis] >= lo[axis]; c += f)
+{
+if (!WorkBudget) { accessBudgetYield = true; return false; }
 for (int i = -Clear; i <= Clear; i++)
-for (int j = -Clear; j <= Clear; j++) if (_c.CubeExists(c + r * i + u * j)) return false;
+for (int j = -Clear; j <= Clear; j++) if (SiteCubeExists(c + r * i + u * j)) return false;
+}
 return true;
 }
 string Name(Block b) { return b.K.Sub.Length > 0 ? b.K.Sub : b.K.Type; }
@@ -587,8 +599,10 @@ else if (!_g) sb.Append("sprawdzam bloki...");
 else
 {
 int there = totalThere, un = totalUnfinished, wrong = totalWrong;
-sb.Append(_m > 2 ? "LISTA NIE PASUJE, nie buduj" : there == 0 ? "lista wczytana, postaw pierwszy blok" : !_j ? "sprawdzam liste..." : there == _a.Count ? (un > 0 ? "WSZYSTKO STOI, sa niedospawane" : "GOTOWE") : "LISTA OK");
+sb.Append(_m > 2 ? "LISTA NIE PASUJE, nie buduj" : there == 0 ? "lista wczytana, postaw pierwszy blok" : !_j ? "sprawdzam liste..." : there == _a.Count ? (un > 0 || _k.Count > 0 ? "WSZYSTKO STOI, sa niedospawane" : "GOTOWE") : "LISTA OK");
 sb.Append("\nStoi ").Append(there).Append(" z ").Append(_a.Count).Append(", projektor: brakuje ").Append(_d.RemainingBlocks);
+if (layerIndex != int.MaxValue) sb.Append("\nWARSTWA ").Append(layerIndex + 1).Append('/').Append(layerHi[layerAxis] - layerLo[layerAxis] + 1).Append(" / os ").Append("XYZ"[layerAxis]).Append(layerSign > 0 ? " +" : " -");
+if (layerNote.Length > 0) sb.Append('\n').Append(layerNote);
 if (un > 0) sb.Append("\nNiedospawane: ").Append(un);
 if (wrong > 0) sb.Append("\nINNY BLOK W TYM MIEJSCU: ").Append(wrong);
 if (_p >= 0 && _m < 3)
@@ -630,6 +644,225 @@ sb.Append(words[i]).Append(' '); len += words[i].Length + 1;
 Vector2 m = s.MeasureStringInPixels(sb, "Debug", 1), v = s.SurfaceSize * 0.94f;
 s.FontSize = Math.Max(0.3f, Math.Min(2, Math.Min(v.X / Math.Max(1, m.X), v.Y / Math.Max(1, m.Y))));
 s.WriteText(sb);
+}
+
+// Stala kolejnosc warstw w osiach blueprintu, niezalezna od przypadkowego urobku spawarki.
+int layerAxis, layerSign, layerIndex = int.MaxValue, layerJob = -1;
+Vector3I layerLo = new Vector3I(int.MaxValue), layerHi = new Vector3I(int.MinValue);
+bool layerSupport;
+string layerNote = "";
+readonly Queue<int> supportQueue = new Queue<int>();
+bool[] supportSeen;
+readonly HashSet<int> layerVerified = new HashSet<int>();
+int accessCandidate = -1, accessAt, virtualBlock = -1;
+Vector3I accessCell, accessDir;
+bool accessSupport;
+bool accessBudgetYield;
+bool layerSavePending;
+string layerLayout = "";
+readonly HashSet<int> accessChain = new HashSet<int>();
+void LayerRecipe(StringBuilder sb, Block b)
+{
+if (b.S != St.Unfinished) { Recipe(sb, b); return; }
+var slim = _c.GetCubeBlock(b.Pos);
+if (slim == null) { Recipe(sb, b); return; }
+_C.Clear(); slim.GetMissingComponents(_C);
+bool first = true;
+foreach (var part in _C)
+if (part.Value > 0) { sb.Append(first ? "" : ",").Append(part.Key).Append('*').Append(part.Value); first = false; }
+}
+void LayerInit()
+{
+Vector3I size = layerHi - layerLo;
+layerAxis = BuildLayerAxis >= 0 && BuildLayerAxis <= 2 ? BuildLayerAxis : size.X >= size.Y && size.X >= size.Z ? 0 : size.Y >= size.Z ? 1 : 2;
+if (BuildLayerDirection != 0) layerSign = BuildLayerDirection > 0 ? 1 : -1;
+supportSeen = new bool[_a.Count];
+}
+void LayerDirection()
+{
+if (layerSign != 0) return;
+int anchor = _a[0].P[layerAxis];
+for (int i = 0; i < _a.Count; i++)
+if (_a[i].Start || _a[i].S != St.Missing && _a[i].S != St.Wrong) { anchor = _a[i].P[layerAxis]; break; }
+layerSign = anchor - layerLo[layerAxis] <= layerHi[layerAxis] - anchor ? 1 : -1;
+Save();
+}
+int LayerOf(int id)
+{
+return layerSign >= 0 ? _a[id].Lo[layerAxis] - layerLo[layerAxis] : layerHi[layerAxis] - _a[id].Hi[layerAxis];
+}
+bool LayerPending(int id)
+{
+return id >= 0 && id < _a.Count && (_a[id].S == St.Missing || _a[id].S == St.Wrong || Undone(id));
+}
+void LayerReset()
+{
+layerJob = -1; layerSign = BuildLayerDirection == 0 ? 0 : BuildLayerDirection > 0 ? 1 : -1;
+layerVerified.Clear();
+accessCandidate = virtualBlock = -1; accessChain.Clear();
+layerNote = ""; layerSupport = false; sortAt = -1; _b = -1; _p = _f = _Z = -1;
+}
+void LayerReport(int id, int what)
+{
+if (id >= 0 && id < _a.Count && (id == layerJob || id == _f) && what == 2)
+{
+SetState(id, Look(_a[id]));
+// Non-terminal block integrity is not exposed by the PB API. Keep the welder's
+// completion receipt, but never let it override a visibly unfinished terminal block.
+if (_a[id].S == St.There || _a[id].S == St.Done) { layerVerified.Add(id); _k.Remove(id); }
+}
+if (id == layerJob && (what == 2 || what == 3))
+{
+layerJob = -1; _p = -1; layerSupport = false;
+accessCandidate = -1;
+// Rebuild the queue: it may still contain the just-completed armour block.
+sortAt = -1; _b = -1;
+}
+}
+string LayerStorage()
+{
+return "|L1," + layerAxis + "," + layerSign + "," + layerJob + "|" + string.Join(",", layerVerified) + "|" + layerLayout;
+}
+void LayerLoad(string[] fields)
+{
+if (fields.Length < 5) return;
+var f = fields[4].Split(','); int axis, sign, job;
+if (f.Length != 4 || f[0] != "L1" || !int.TryParse(f[1], out axis) || axis != layerAxis ||
+!int.TryParse(f[2], out sign) || (sign != 1 && sign != -1) || !int.TryParse(f[3], out job)) return;
+if (BuildLayerDirection != 0 && Math.Sign(BuildLayerDirection) != sign) return;
+layerSign = sign;
+if (job >= 0 && job < _a.Count) layerJob = job;
+if (fields.Length >= 6) Marks(fields[5], layerVerified, 1);
+if (fields.Length >= 7) layerLayout = fields[6];
+}
+void LayerPlacement()
+{
+string key = _d.EntityId + ":" + _G + ":" + _u + ":" + _H;
+if (layerLayout.Length > 0 && layerLayout != key)
+{
+layerVerified.Clear(); _k.Clear(); _l.Clear(); layerJob = -1; accessCandidate = -1;
+}
+layerLayout = key; layerSavePending = true;
+}
+void LayerAssign(int id, Vector3I cell, Vector3I dir, bool support)
+{
+bool changed = layerJob != id;
+layerJob = _p = id; _X = cell; _L = dir; _v = 0; _z = ""; _b = -1;
+layerSupport = support; layerNote = support ? "PODPORA DO WARSTWY" : "";
+if (changed) Save();
+}
+void LayerChoose(int id, Vector3I cell, Vector3I dir, bool support)
+{
+accessChain.Clear(); AccessBegin(id, cell, dir, support);
+}
+void AccessBegin(int id, Vector3I cell, Vector3I dir, bool support)
+{
+accessCandidate = id; accessAt = 0; accessCell = cell; accessDir = dir; accessSupport = support;
+accessChain.Add(id); layerNote = "SPRAWDZAM DOJSCIE DO WNETRZA";
+}
+bool SiteCubeExists(Vector3I cell)
+{
+return virtualBlock >= 0 && cell.IsInsideInclusiveEnd(_a[virtualBlock].Min, _a[virtualBlock].Max) || _c.CubeExists(cell);
+}
+bool AccessShadow(Block obstacle, Block target)
+{
+for (int axis = 0; axis < 3; axis++)
+{
+int u = (axis + 1) % 3, v = (axis + 2) % 3;
+if (obstacle.Min[u] <= target.Max[u] + Clear && obstacle.Max[u] >= target.Min[u] - Clear &&
+obstacle.Min[v] <= target.Max[v] + Clear && obstacle.Max[v] >= target.Min[v] - Clear) return true;
+}
+return false;
+}
+void AccessStep()
+{
+int id = accessCandidate; var b = _a[id];
+SetState(id, Look(b));
+if (!LayerPending(id) || b.S == St.Wrong) { accessCandidate = -1; _b = -1; return; }
+// Only a NEW block can close another corridor. A partial block already occupies it.
+if (b.S == St.Missing)
+{
+for (int rows = 0, rays = 0; rows < ListRowsPerRun && rays < 4 && WorkBudget && accessAt < _a.Count; rows++, accessAt++)
+{
+int other = accessAt; var t = _a[other]; Vector3I cell, dir, testCell, testDir;
+if (other == id || !LayerPending(other) || t.S == St.Wrong || !AccessShadow(b, t)) continue;
+rays++; accessBudgetYield = false;
+bool before = Way(other, out cell, out dir);
+if (accessBudgetYield) return;
+if (!before) continue;
+bool after;
+virtualBlock = id;
+try { after = Way(other, out testCell, out testDir); }
+finally { virtualBlock = -1; }
+if (accessBudgetYield) return;
+if (after) continue;
+// Building id would seal the last presently usable approach to other.
+if (!accessChain.Contains(other) && (t.S != St.Missing || t.Start || Hangs(t)))
+{ AccessBegin(other, cell, dir, true); layerNote = "NAJPIERW WNETRZE / POTEM OBUDOWA"; return; }
+accessCandidate = -1; _w++; _M = "kolizja kolejnosci: " + Name(b) + " / " + Name(t);
+layerNote = "NIE ZAMYKAM DOJSCIA DO WNETRZA";
+return;
+}
+if (accessAt < _a.Count) return;
+}
+// Refresh after a multi-tick check: incidental welding may have completed it.
+SetState(id, Look(b)); accessCandidate = -1;
+if (LayerPending(id) && b.S != St.Wrong) LayerAssign(id, accessCell, accessDir, accessSupport);
+else _b = -1;
+}
+void SupportSeed(int id)
+{
+if (supportSeen[id]) return;
+supportSeen[id] = true; supportQueue.Enqueue(id);
+}
+bool LayerSupportStep()
+{
+// Only a connection dependency may precede the current layer, never a partial neighbour's priority.
+for (int n = 0; n < ListRowsPerRun && WorkBudget && supportQueue.Count > 0; n++)
+{
+int id = supportQueue.Dequeue(); var b = _a[id];
+if (b.S != St.Missing) continue;
+Vector3I cell, dir;
+if ((b.Start || Hangs(b)) && Way(id, out cell, out dir))
+{ LayerChoose(id, cell, dir, true); return true; }
+for (int j = 0; j < b.Near.Length; j++)
+if (_a[b.Near[j]].S == St.Missing) SupportSeed(b.Near[j]);
+}
+if (supportQueue.Count > 0) { layerNote = "SZUKAM PODPORY DO WARSTWY"; return true; }
+return false;
+}
+double Rank(int i)
+{
+return (double)LayerOf(i) * (_a.Count + 1) + i;
+}
+void Pick()
+{
+if (accessCandidate >= 0) { AccessStep(); return; }
+Vector3I cell, dir;
+if (layerJob >= 0)
+{
+SetState(layerJob, Look(_a[layerJob]));
+if (LayerPending(layerJob) && _a[layerJob].S != St.Wrong &&
+(_a[layerJob].S != St.Missing || _a[layerJob].Start || Hangs(_a[layerJob])))
+{
+// Preserve the approach in flight and across refills; failed-face reports explicitly release it.
+if (_p == layerJob) { _v = 0; _b = -1; layerNote = layerSupport ? "PODPORA / DOJSCIE DO WNETRZA" : ""; return; }
+if (Way(layerJob, out cell, out dir)) { LayerChoose(layerJob, cell, dir, LayerOf(layerJob) != layerIndex); return; }
+}
+layerJob = _p = -1; Save();
+}
+if (_J < _n.Count)
+{
+int i = _n[_J++];
+SetState(i, Look(_a[i]));
+if (!LayerPending(i) || LayerOf(i) != layerIndex || _a[i].S == St.Wrong) return;
+if (Way(i, out cell, out dir)) { LayerChoose(i, cell, dir, false); return; }
+_w++; if (_w < 4) _M += (_w > 1 ? ", " : "") + Name(_a[i]);
+return;
+}
+if (_n.Count == 0 && layerIndex != int.MaxValue && LayerSupportStep()) return;
+_p = -1; _v = _w; _z = _M; _b = -1;
+layerNote = layerIndex == int.MaxValue ? "" : _w > 0 ? "WARSTWA CZEKA: BRAK DOJSCIA" : "WARSTWA CZEKA: POLACZENIE / INNY BLOK";
 }
 
 // Lista MAS: liczby bazowe 36, delty pozycji, polaczenia w obie strony odtwarzane przy wczytaniu.
