@@ -1,6 +1,6 @@
 # SEAI — Space Engineers
 
-> **Aktualny zestaw: spawarka 1.8.9 + stacja projektora 1.3.3.** Cofnięcie 10 m, krótki przelot do sąsiedniego bloku sprawdzany przez stację i kolejka chroniąca dojście do wnętrza. Zaktualizuj oba PB. Sprawdzone offline; test fizycznego cyklu w grze pozostaje do wykonania.
+> **Aktualny zestaw: spawarka 2.0 + projektor 2.0, na bazie Pabla.** Najbliższa drożna strona, stały przydział i następna strona po nieudanej próbie. Wymaga aktualizacji obu PB. Sprawdzone offline.
 
 Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
 
@@ -12,8 +12,8 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.9: cofnięcie 10 m i krótkie przejścia sprawdzane na istniejących blokach przez stację. |
-| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3.3: wnętrze przed zamknięciem wejścia, rafinerie przed modułami i wbudowany MAS 2319 bloków. |
+| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 2.0 na bazie Pabla, współpraca z nową stacją i dokowanie do matki. |
+| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 2.0: najbliższa drożna strona, stały przydział, pełny MAS 2319 bloków. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -33,48 +33,53 @@ W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy
 
 Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](Spawarka_PB/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
 
-**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **1.8.4** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
+**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **2.0** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
 
 Wersja **1.2** bazuje na nowym kodzie Pabla z 28.12.2026 i przywraca dodatek LCD. Argument **`dock`** prosi o wolny, działający konektor. Zajęty poprzedni port jest zastępowany innym; przy braku dostępnych portów dron czeka i ponawia zgłoszenia. Zachowano nową tabelę Pabla: maksymalnie 12 klientów, rezerwacje spawarek i kolejkę zgód na manewr. Faktycznie podłączony statek nadal zajmuje swój port. Pierwsze ręczne podłączenie pozwala wskazać konkretną matkę, gdy w zasięgu jest ich kilka.
 
 **`DockCheckClearance = false`** wyłącza odmowę portu na podstawie uproszczonego obrysu korytarza, zgłaszaną wcześniej jako „zasłonięty wylot 0 m”. To ustawienie dla konstrukcji, której prześwit sprawdził gracz. Nie wyłącza sprawdzania zajętości, sprawności portu ani zgody matki. `true` przywraca oryginalną kontrolę geometryczną Pabla.
 
-Komendy spawarki: `dock` — powrót, `stop` — sterowanie ręczne, `wylot` — odlot obok bazy, `start` / `kontynuuj` — budowanie również poza portem, `odblokuj` — skanowanie dróg wyjścia i wznowienie przerwanego zadania, `reset` — reset zgłoszonych bloków **stacji budowy**, nie pamięci portów. Po `stop` lub rekompilacji samo `odblokuj` kończy się postojem; do budowy służy `kontynuuj`. Zachowano obsługę pobierania komponentów i ładowania baterii.
+Komendy spawarki 2.0: `start`, `kontynuuj`, `dock`, `stop`, `wylot`, `reset`. Szczegóły i instalacja obu PB poniżej. Dawne `odblokuj` i moduły lotu SEAI 1.8.x nie należą do nowej pary.
 
 **Kanał budowy jest oddzielny:** `Channel = "SpeedyWelder"` obsługuje `.job`/`.weld`. Dwa osobne stanowiska budowy potrzebują różnych `Channel` w dronie i odpowiadających mu skryptach stanowiska, ale mogą korzystać z jednej matki i wspólnego `DockChannel`. Wariant stacji w tym repo przeznaczony jest dla jednej aktywnej spawarki na projekcję; nie rozdziela bloków między dwóch spawaczy. Nowa matka przyjmuje również zgłoszenia `.dron` na `DroneChannel = "PaoloWelder"`, a odpowiedzi dla obu protokołów wysyła unicastem. Spawarka musi obsługiwać odbiór skierowany do własnego PB.
 
 Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednoczesnych próśb, zajętych portów, wygaśnięcia rezerwacji, kopii blueprintu oraz odbioru osobnych odpowiedzi. Dokowanie fizyczne na serwerze wymaga sprawdzenia w grze.
 
-## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
+## Drukowanie MAS — spawarka i projektor 2.0
 
-Aktualny zestaw: **spawarka 1.8.9 + stacja projektora 1.3.3**. Podmień oba PB. Zachowano blueprint, projekcję i zapis postępu.
+Nowa para oparta na kodzie Pabla ([pa0l0s/SpaceEngineersScripts](https://github.com/pa0l0s/SpaceEngineersScripts/tree/5356059feae4bdd23710d235b963ca26e01b0fd6), MIT). Wcześniejsze moduły lotu SEAI 1.8.x nie są częścią tej wersji.
 
 1. Na spawarce uruchom `stop`.
-2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.3](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.9](Spawarka_PB/Script.cs).
-4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, również poza portem. Nie używaj `reset` i nie przesuwaj projekcji.
+2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [Projektor_Build_PB/Script.cs](Projektor_Build_PB/Script.cs).
+3. Do **Edit PB SPAWARKI** wklej cały [Spawarka_PB/Script.cs](Spawarka_PB/Script.cs).
+4. Gdy stacja zakończy wczytywanie i pokaże `LISTA OK`, na spawarce daj `start` lub `kontynuuj`.
 
-**Wnętrze przed obudową — 1.3.3:** przed postawieniem bloku stacja sprawdza, czy zabrałby wybrane dojście do innego dostępnego zadania. Jeśli tak, najpierw kończy tamto wnętrze; nie czeka na zamknięcie ostatniej strony. Moduły przy LargeRefinery czekają na tę rafinerię. Model całego MAS przeszedł 2319/2319 zadań, w tym 16 modułów po swoich czterech rafineriach, od początkowego #43 w kierunku Z−. Test nie obejmuje przypadkowego spawania sąsiadów ani fizyki lotu. Już zamknięte wnętrze może wymagać odsłonięcia wejścia.
+Lista MAS_MobileBase v_1_0 (2319 bloków) jest wbudowana. Nie wklejaj jej ponownie do kodu ani Custom Data. Zachowaj istniejące ustawienie projekcji. Fizycznie istniejące bloki są odczytywane od nowa; odrzucenia podejść z wersji 1.8.x nie są importowane. Rekompilacja zatrzymuje automat.
 
-**Przejście do sąsiedniego bloku — 1.8.9:** po cofnięciu 10 m stacja sprawdza krótki boczny odcinek na rzeczywistych komórkach budowy, zamiast odrzucać go na podstawie obrysu całego grida. Obrys drona jest uwzględniony bez dodatkowego zapasu. Zapytania `.path`/`.pathok` mają korelację PB/zadania/numeru i wygasającą odpowiedź. Brak odpowiedzi wymaga również aktualizacji stacji. Inne obiekty nadal rozpoznają kamery i sensory.
+**Wybór podejścia:** stacja dostaje bieżącą pozycję spawarki. Dla wybranego bloku porządkuje punkty jego ścian według odległości od drona i sprawdza korytarz na rzeczywiście istniejących komórkach grida. Najbliższe drożne podejście zostaje przydzielone na cały dolot i spawanie. Przemieszczenie drona i ponowny skan stacji nie zmieniają tego przydziału. Kamery i wieżyczki zachowują specjalne kierunki spawania Pabla wynikające z ich modeli.
 
-**Kolejka i materiały:** stacja nie szuka już innego bloku pasującego do resztek w cargo. Gdy dronowi zabraknie komponentów na przydzielony blok, wycofuje się i wraca je uzupełnić, zachowując zamiar kontynuowania budowy. Raportuje konkretne braki. Warstwy, podpory i dostęp do bloku nadal decydują o kolejności; brak materiałów nie zmienia zadania. Stacja odpowiada starszemu dronowi na zapytanie `.cargo` zgodą na uzupełnienie, bez przestawiania kolejki.
+**Nieudana próba:** raport zawiera konkretny blok, komórkę i stronę. Ta strona jest odkładana, a ten sam blok ma pierwszeństwo do próby od następnej najbliższej strony. Po wejściu w korytarz dron najpierw wycofuje się tym samym kierunkiem; stacja czeka z nowym przydziałem do końca wycofania. Brak ruchu przez 10 sekund przy zadanym locie odrzuca podejście. Postój celowy i samo spawanie nie są taką blokadą. Jeśli nie ma żadnego dostępnego podejścia, stacja pokazuje brak dojścia i wybiera inne możliwe zadanie. `reset` czyści zapamiętane odrzucenia; nie zmienia projekcji ani istniejących bloków.
 
-**Załadunek:** cel 100% rzeczywistego `MaxVolume` największego własnego kontenera, z zaokrągleniem do całych komponentów i zakresem pozostałych prac. `MaxCargoKg=0` usuwa limit 10 t. Dron zachowuje plan jednego załadunku, oddaje zbędne rzeczy z własnych inwentarzy i pobiera części na aktualny blok oraz następne z kolejki. Brak materiałów lub miejsca w bazie ma osobny komunikat. `OrderParts=true` zleca brakujące komponenty istniejącym montowniom. Po pięciu kursach materiałowych bez zmiany postępu i ładunku czeka na zmianę w porcie.
+**Lot:** sterowanie, oblot stacji/matki, precyzyjne podejście, wycofanie i dokowanie pochodzą z bazy Pabla. Wycofanie kończy się za granicą zbudowanych bloków w danym kierunku; nie ma dawnej osobnej trasy SEAI ograniczonej do 10 m. Nie ma też starego oczekiwania na 9/9 promieni ani losowych prób odklinowania. Brak ruchu podczas samego wycofania kończy się postojem z komunikatem.
 
-**Wycofanie po spawaniu — 1.8.8:** jeden powrót tyłem, bez obracania, do punktu 10 m od miejsca zakończenia spawania. Skrypt zapisuje faktycznie przebyty wlot i odtwarza go w odwrotnym kierunku. Wycofanie utrzymuje orientację z końca spawania, zamiast przywracać przechył zapisany przed dolotem. Nie zadaje też naprzemiennego obrotu przy zerowym błędzie orientacji. Wskazanie odległości do punktu trasy (np. 0,54 m) nie oznacza szerokości przejścia. W punkcie końcowym hamuje; przejście do następnego bloku lub lotu po komponenty nie dolicza drugiego wycofania. Rekompilacja zachowuje zapis drogi i punkt początkowy cofnięcia, ale sama nie uruchamia lotu. Ręczne odlecenie poza tę drogę unieważnia możliwość jej odtwarzania.
+**Kolejka:** zachowana kolejność Pabla według planu `O`, jeśli lista go zawiera; wbudowana lista MAS używa jego kolejki od punktu mocowania. Nie jest to nowy plan demontażu odwrotnego dla konkretnej stacji. Najbliższa strona oznacza stronę aktualnego bloku, nie przeskakiwanie na dowolny najbliższy blok. Lista zachowuje wszystkie bloki wielokomórkowe i graf mocowań. Już zamkniętego fizycznie wnętrza skrypt nie otwiera.
 
-Brak widoku bocznej kamery nie odrzuca zlecenia co 10 sekund. Hologram nie jest traktowany jak zbudowany kadłub: obrys oblotu korzysta z rzeczywistych granic budowy przekazanych przez stację. Na zapamiętanym wlocie brak nowego skanu nie zatrzymuje wycofania; rzeczywiste nowe trafienie kamerą/sensorem hamuje ruch. Chwilowe wykrycie gracza nie odrzuca strony spawania.
+**Materiały:** następny blok jest stały również podczas uzupełniania. Dron bierze materiały na niego i kolejne pozycje, korzystając z rzeczywistego `MaxVolume` własnych kontenerów i konektorów. `MaxCargoKg=0` wyłącza dawny limit masy 10 t. Oddaje zbędne komponenty; bazowa procedura Pabla może odlecieć z niepełnym zapasem kolejnych bloków, jeśli na bieżący blok wystarcza, a reszta nie jest dostępna. Powrót baterii 35%, gotowość do pracy od 60%. Własne urządzenia sterowane są tylko na gridzie spawarki; przeładunek korzysta z magazynów podłączonej matki.
 
-10 m dotyczy cofnięcia po spawaniu. Kolejny dolot wokół konstrukcji lub do matki może być dłuższy. Gdy po 10 m dron nadal jest wewnątrz obrysu używanego do planowania, szuka potwierdzonego geometrią wyjścia inną stroną, bez dodatkowego prostego odlotu do odległej ściany. Brak takiej trasy jest sygnalizowany postojem; sam zapis wlotu nie jest pełną mapą innych statków ani nowych przeszkód.
+| Ustawienie / komenda | Zastosowanie |
+|---|---|
+| `Channel = "SpeedyWelder"` | Taki sam w spawarce i stacji. Protokół W2 wymaga aktualizacji obu PB. |
+| `DockChannel = "PaoloWelder"` | Kanał doków matki, osobny od budowy. Matki nie trzeba podmieniać. |
+| `start`, `kontynuuj` | Uruchomienie budowy, również poza portem. |
+| `dock` | Powrót do matki; po rozpoczętym podejściu najpierw wycofanie. |
+| `stop` | Zatrzymanie automatu i zwrot sterowania. |
+| `wylot` | Ręcznie zlecony odlot z portu bez rozpoczynania budowy. |
+| `reset` | Zapomnij zgłoszenia ukończenia/nieudanych podejść; ponownie oceń konstrukcję. |
+| `Clear = 0` (stacja) | Korytarz jednej komórki large grid, bez dodatkowych komórek po bokach. |
 
-Prędkość przelotu wynika z ciągu, masy i hamowania (`Cruise=0`, `CorridorSpeed=0`). Precyzyjne spawanie, dokowanie i odklinowanie mają osobne sterowanie. Odklinowanie reaguje po 10 s braku postępu. Kamery swojego grida i raycast włącza automatycznie; zoom i limit zasięgu pozostają bez zmian. Na zewnętrznej trasie brak bocznej kamery nie zatrzymuje lotu wyznaczonego z geometrii projektu; wykryte trafienie zatrzymuje ruch. Ten model nie jest pełną mapą innych statków i asteroid.
+Jedna aktywna spawarka na stację. Log w Custom Data spawarki: `=== DZIENNIK DRONA ===`. Wczytywanie listy, umieszczanie bloków, kolejka i sprawdzanie korytarzy są podzielone na wywołania PB. Pozycja, właściciel sesji i raporty mają identyfikatory oraz kontrolę powtórzeń; stare raporty nie odrzucają nowego podejścia.
 
-Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, zgodny z matką. Jedna aktywna spawarka na projekcję. Bateria: powrót przy 35%, wylot od 60%. W porcie ładuje baterie, zostawiając jedną w Auto. Budowa zakłada nieruchomą stację w kosmosie. Rekompilacja nie rozpoczyna lotu. Log: Custom Data drona, `=== DZIENNIK DRONA ===`.
-
-Aktualizacja zachowuje postęp i blueprint. Istniejący armor nie dostaje lotów kontrolnych po starcie/rekompilacji. Moduły wymagają podpory; długi blok jest jednym zadaniem zajmującym kilka warstw. Bloki bez dostępnego dojścia pozostają w planie.
-
-**Walidacja:** Source/Script obu PB kompilują się jako C#5 względem lokalnych bibliotek gry, bez ostrzeżeń. Test uzupełnienia wykazuje poprzednie dobieranie pracy na 1.8.5 i przechodzi na nowej wersji. Sprawdzono warstwy i wszystkie 2319 pozycji MAS, transfery komponentów, zachowanie zlecenia po uzupełnieniu, 60 par stron w obróconych układach oraz sześć modeli lotu z poleceniami silników/żyroskopu i wymiarami kadłuba 2,5 × 2,5 × 5,5 m. Sprawdzono także nowe regresje przejść i zamykania wejścia; liczba asercji nie stanowi dowodu działania w grze. Dodano regresję logu 21:46, zapis/wznowienie wlotu, cofnięcie 10 m z hamowaniem oraz brak drugiego odlotu. Regresja przechyłu wejściowego ±3,2° zawodzi na 1.8.7 i przechodzi po poprawce; sprawdzono cofnięcie 10 m, zapis końcowej orientacji i restart bez samoczynnego lotu. To testy offline, bez fizyki Havok i potwierdzenia pełnego cyklu na serwerze.
+Sprawdzenia offline: kompilacja obu plików Source/Script jako C# 5 przeciw lokalnym DLL bez ostrzeżeń; testy z mockami API obejmują całą geometrię/graf mocowań MAS, obrócone układy, wybór kolejnej strony, trwały przydział, wymianę wiadomości i cykl stacji, restart oraz próg 10 sekund. Lot, spawanie i pełny cykl fizyczny na serwerze pozostają niepotwierdzone.
 
 ## Panel kontroli doków matki
 

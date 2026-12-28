@@ -1,968 +1,167 @@
-// SEAI STACJA DRUKOWANIA 1.3.3 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
-// Cala lista jest w tym kodzie. Wklej calosc do EDIT; Custom Data nie wymaga zmiany.
-// Projektor: blueprint Workshop 3619923340. Argument reset: zapomnij zgloszenia blokow. Start/stop na PB SPAWARKI.
+// SEAI 2.0 / Projektor_Build_PB / baza: pa0l0s, MIT
+// PB STACJI PRZY PROJEKTORZE: reset = wyczysc odrzucone podejscia
 // ------- CONFIG -------
-const string Channel = "SpeedyWelder";  // the same text as in the script of the drone
-static readonly bool UseEmbeddedBlueprint = true; // true = MAS z kodu; false = lista WDL1/2/3 w Custom Data (limit 64000)
-const float AntennaRange = 2000;       // m, set on every start and recompile
-const float BeaconRange = 1000;        // m, if the station has one; 0 = beacon off
-const int ListRowsPerRun = 100; // gorny limit wierszy listy na przebieg
-const int BlocksPerRun = 60;           // blocks checked in one run
-const int Clear = 0;                   // free cells on every side of the way of the drone, which is one cell wide
-static readonly int BuildLayerAxis = -1; // -1 = dlugosc blueprintu; 0 = X, 1 = Y, 2 = Z (osie blueprintu)
-static readonly int BuildLayerDirection = 0; // 0 = od konca blizszego poczatkowi budowy; 1 = min -> max, -1 = max -> min
+
+        const string Channel = "SpeedyWelder";  // the same text as in the script of the drone
+        const float AntennaRange = 2000;       // m, set on every start and recompile
+        const float BeaconRange = 1000;        // m, if the station has one; 0 = beacon off
+        const int BlocksPerRun = 40;           // blocks checked in one run
+        const int Clear = 0;                   // free cells on every side of the way of the drone, which is one cell wide
+        static readonly bool UseEmbeddedBlueprint = true; // MAS MobileBase, 2319 blokow
+const int ListRowsPerRun = 32;
+const int CorridorCellsPerRun = 240; // praca rozlozona na ticki PB
 // ----------------------
-class Kind { public string Type, Sub; public int[] Part, Count; public int Critical; }
-class Block
-{
-public Kind K;
-public Vector3I P, Lo, Hi;
-public Vector3I Pos, Min, Max;
-public int[] Near;
-public St S;
-public Vector3I Look, Front;
-public Vector3I Head, Up;
-public bool Start;
-public int Turn = -1;
-public Vector3I PlanCell, PlanDir;
-public Vector3I Cell, Dir;
-}
-enum St { Missing, There, Unfinished, Done, Wrong }
-readonly List<Block> _a = new List<Block>();
-readonly List<Kind> _Q = new List<Kind>();
-string[] _x = new string[0];
-string _q = "", _R = "";
-bool _D;
-int _E;
-readonly Dictionary<Vector3I, int> _t = new Dictionary<Vector3I, int>();
-readonly List<IMyProjector> _F = new List<IMyProjector>();
-IMyProjector _d;
-IMyCubeGrid _c;
-Vector3I _S, _T;
-Vector3I _G, _u, _H;
-string _h = "";
-int _i, _r;
-int _b = -1, _U;
-int _y, _s, _V, _W, _m;
-bool _g;
-bool _j, _I;
-readonly List<int> _n = new List<int>();
-readonly List<int> _o = new List<int>();
-int _J;
-int _p = -1, _v, _w, _K;
-Vector3I _X, _L;
-string _z = "", _M = "";
-static readonly Vector3I[] Dirs = { new Vector3I(1, 0, 0), new Vector3I(-1, 0, 0), new Vector3I(0, 1, 0), new Vector3I(0, -1, 0), new Vector3I(0, 0, 1), new Vector3I(0, 0, -1) };
-static readonly string[] DirNames = { "Right", "Left", "Up", "Down", "Backward", "Forward" };
-readonly IMyBroadcastListener _N;
-double _e, _A = -99, _O = -99, _Y = -99;
-int _f = -1, _Z = -1;
-int _B;
-Vector3I _aa, _P;
-string _ab = "";
-readonly HashSet<int> _k = new HashSet<int>();
-readonly HashSet<int> _l = new HashSet<int>();
-readonly Dictionary<string, int> _C = new Dictionary<string, int>();
-public Program()
-{
-Runtime.UpdateFrequency = UpdateFrequency.Update10;
-_N = IGC.RegisterBroadcastListener(Channel + ".weld");
-BeginList();
-GridTerminalSystem.GetBlocksOfType(_F, b => b.CubeGrid == Me.CubeGrid);
-}
-void Marks(string s, HashSet<int> to, int per)
-{
-var f = s.Split(','); int k;
-for (int i = 0; i < f.Length; i++) if (int.TryParse(f[i], out k) && k >= 0 && k < _a.Count * per) to.Add(k);
-}
-public void Save() { if (listLoading || _R.Length > 0) return; layerSavePending = false; Storage = _q + _a.Count + "|" + string.Join(",", _k) + "|" + string.Join(",", _l) + "|" + _B + LayerStorage(); }
-public void Main(string argument, UpdateType updateSource)
-{
-_e += Runtime.TimeSinceLastRun.TotalSeconds;
-if (listLoading)
-{
-ReadListStep();
-string progress = "STACJA / WCZYTUJE LISTE " + listLine + "/" + listLines.Length + " / bloki " + _a.Count;
-Echo(progress); Screen(progress);
-Runtime.UpdateFrequency = UpdateFrequency.Update10;
-return;
-}
-if (argument != null && argument.Trim().ToLower() == "reset") { _k.Clear(); _l.Clear(); LayerReset(); Save(); }
-Listen();
-_h = _R;
-if (_h.Length == 0) _h = FindProjector();
-if (_h.Length == 0)
-{
-PathListen();
-if (_b >= 0 && _b < _a.Count) Scan();
-else if (_b < 0) { _b = 0; _y = _s = _V = _W = 0; _U = _d.RemainingBlocks; }
-else if (_b == _a.Count) { Compare(); _b++; }
-else if (_b == _a.Count + 1) { if (_j || _s == 0) { if (Sort()) _b++; } else { _n.Clear(); _b++; } }
-else Pick();
-Send();
-}
-else { _b = -1; _g = _j = false; _m = 0; _p = -1; }
-if (_e - _ac >= 1 || _h != _ad || !string.IsNullOrWhiteSpace(argument)) { _ac = _e; _ad = _h; Show(); }
-if (layerSavePending) Save();
-Echo(_ae);
-Echo("\nCzas " + Runtime.LastRunTimeMs.ToString("0.00") + " ms, instr. " + Runtime.CurrentInstructionCount);
-Runtime.UpdateFrequency = placeAt < 0 && _e - _A > 90 && (_h.Length > 0 || _g && totalThere == _a.Count && totalUnfinished == 0 && _k.Count == 0) ? UpdateFrequency.Update100 : UpdateFrequency.Update10;
-}
-double _ac = -99;
-string _ae = "", _ad = "";
-bool WorkBudget { get { return Runtime.CurrentInstructionCount < Runtime.MaxInstructionCount / 2; } }
-bool listLoading;
-string[] listLines;
-int listLine, listCount, listEnd = -1, listCheck, linkCheck;
-bool compactList, deltaList;
-readonly List<List<int>> listLinks = new List<List<int>>();
-void BeginList()
-{
-string data = UseEmbeddedBlueprint ? EmbeddedBlueprint : Me.CustomData;
-if (string.IsNullOrWhiteSpace(data)) { _R = "BRAK LISTY: wlacz UseEmbeddedBlueprint lub wklej liste do Custom Data"; return; }
-listLines = data.Split('\n'); listLoading = true;
-}
-void ReadListStep()
-{
-try
-{
-for (int n = 0; n < ListRowsPerRun && WorkBudget && listLine < listLines.Length; n++, listLine++)
-{
-var f = listLines[listLine].Trim().Split('|');
-if (f[0].Length == 0) continue;
-if (f[0] == "WDL1" || f[0] == "WDL2" || f[0] == "WDL3")
-{
-if (listCount != 0 || f.Length != 4) throw new Exception("naglowek");
-deltaList = f[0] == "WDL3"; compactList = f[0] == "WDL2"; _q = f[1]; _D = f[2] == "Large"; listCount = int.Parse(f[3]);
-if (listCount < 1 || listCount > 30000 || (f[2] != "Large" && f[2] != "Small")) throw new Exception("rozmiar");
-}
-else if (listCount == 0 || listEnd >= 0) throw new Exception("kolejnosc");
-else if (f[0] == "C") _x = f[1].Split(',');
-else if (f[0] == "T")
-{
-var k = new Kind(); int cut = f[1].IndexOf('/');
-k.Type = f[1].Substring(0, cut); k.Sub = f[1].Substring(cut + 1); k.Critical = int.Parse(f[3]);
-var r = f[2].Split(','); k.Part = new int[r.Length]; k.Count = new int[r.Length];
-for (int j = 0; j < r.Length; j++)
-{
-var q = r[j].Split('*'); k.Part[j] = int.Parse(q[0]); k.Count[j] = int.Parse(q[1]);
-if (k.Part[j] < 0 || k.Part[j] >= _x.Length || k.Count[j] <= 0) throw new Exception("komponent");
-}
-_Q.Add(k);
-}
-else if (f[0] == "B")
-{
-var q = f[1].Split(';');
-if (q.Length != 6) throw new Exception("wiersz bloku");
-if (deltaList)
-{
-Vector3I p = (_a.Count == 0 ? Vector3I.Zero : _a[_a.Count - 1].P) + ShortVec(q[1]);
-if (q[4].Length != 1) throw new Exception("orientacja");
-int orientation = ShortInt(q[4]);
-if (orientation < 0 || orientation >= 36) throw new Exception("orientacja");
-int[] links = ForwardLinks(q[5], _a.Count);
-_a.Add(new Block { K = _Q[ShortInt(q[0])], P = p, Lo = p + ShortVec(q[2]), Hi = p + ShortVec(q[3]),
-Near = links, Look = Dirs[orientation / 6], Head = Dirs[orientation % 6] });
-listLinks.Add(new List<int>(links));
-}
-else
-{
-Vector3I p = Vec(q[1]);
-_a.Add(new Block { K = _Q[int.Parse(q[0])], P = p,
-Lo = compactList && q[2].Length == 0 ? p : Vec(q[2]), Hi = compactList && q[3].Length == 0 ? p : Vec(q[3]),
-Near = Ints(q[5]), Look = Way(q[4], 0), Head = Way(q[4], 1) });
-}
-if (_a.Count > listCount) throw new Exception("za duzo blokow");
-}
-else if (f[0] == "O")
-{
-var q = f[1].Split(';'); var b = _a[int.Parse(q[0])];
-if (b.Turn >= 0) throw new Exception("powtorzony plan");
-b.Turn = _E++; b.PlanCell = Vec(q[1]); int d = Array.IndexOf(DirNames, q[2]);
-if (d < 0) throw new Exception("kierunek planu"); b.PlanDir = Dirs[d];
-}
-else if (f[0] == "E") listEnd = int.Parse(f[1]);
-else throw new Exception("nieznany wiersz");
-}
-if (listLine < listLines.Length) return;
-if (listCount == 0 || listEnd != listCount || _a.Count != listCount) throw new Exception("lista ucieta: " + _a.Count + "/" + listCount);
-if (_E != 0 && _E != listCount) throw new Exception("plan niepelny");
-for (int n = 0; n < ListRowsPerRun && WorkBudget && listCheck < _a.Count; n++, listCheck++)
-{
-var b = _a[listCheck];
-layerLo = Vector3I.Min(layerLo, b.Lo); layerHi = Vector3I.Max(layerHi, b.Hi);
-if (Vector3I.Min(b.Lo, b.Hi) != b.Lo || Vector3I.Dot(b.Look, b.Head) != 0) throw new Exception("geometria");
-for (int j = 0; j < b.Near.Length; j++)
-{
-int neighbour = b.Near[j];
-if (neighbour < 0 || neighbour >= listCount || neighbour == listCheck) throw new Exception("sasiad");
-if (deltaList)
-{
-if (neighbour <= listCheck) throw new Exception("kierunek polaczenia");
-listLinks[neighbour].Add(listCheck);
-}
-}
-}
-if (listCheck < _a.Count) return;
-if (deltaList)
-{
-for (int n = 0; n < ListRowsPerRun && WorkBudget && linkCheck < _a.Count; n++, linkCheck++)
-{
-var links = listLinks[linkCheck]; links.Sort(); _a[linkCheck].Near = links.ToArray();
-}
-if (linkCheck < _a.Count) return;
-listLinks.Clear();
-}
-listLoading = false;
-var a = (Storage ?? "").Split('|');
-LayerInit();
-if (a.Length >= 4 && a[0] == _q + _a.Count) { Marks(a[1], _k, 1); Marks(a[2], _l, 6); int.TryParse(a[3], out _B); LayerLoad(a); }
-}
-catch (Exception e) { listLoading = false; _R = "LISTA USZKODZONA: " + e.Message; }
-}
-int ShortInt(string text)
-{
-if (text.Length == 0) return 0;
-bool negative = text[0] == '-'; int result = 0;
-if (negative && text.Length == 1) throw new Exception("liczba");
-for (int i = negative ? 1 : 0; i < text.Length; i++)
-{
-char c = text[i]; int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : -1;
-if (digit < 0 || result > (int.MaxValue - digit) / 36) throw new Exception("liczba");
-result = result * 36 + digit;
-}
-return negative ? -result : result;
-}
-Vector3I ShortVec(string text)
-{
-if (text.Length == 0) return Vector3I.Zero;
-var parts = text.Split(','); if (parts.Length != 3) throw new Exception("wektor");
-return new Vector3I(ShortInt(parts[0]), ShortInt(parts[1]), ShortInt(parts[2]));
-}
-int[] ForwardLinks(string text, int index)
-{
-if (text.Length == 0) return new int[0];
-var parts = text.Split(','); var result = new int[parts.Length];
-for (int i = 0; i < parts.Length; i++)
-{
-int delta = ShortInt(parts[i]); if (delta <= 0 || delta >= listCount - index) throw new Exception("polaczenie");
-index += delta; result[i] = index;
-}
-return result;
-}
-Vector3I Way(string s, int i)
-{
-int d = compactList ? s[i] - '0' : Array.IndexOf(DirNames, s.Split(' ')[i]);
-if (d < 0 || d >= Dirs.Length) throw new Exception("orientacja");
-return Dirs[d];
-}
-Vector3I Vec(string s) { var a = Ints(s); return new Vector3I(a[0], a[1], a[2]); }
-int[] Ints(string s)
-{
-if (s.Length == 0) return new int[0];
-var f = s.Split(',');
-var a = new int[f.Length];
-for (int i = 0; i < a.Length; i++) a[i] = int.Parse(f[i]);
-return a;
-}
-string FindProjector()
-{
-if ((Me.CubeGrid.GridSizeEnum == VRage.Game.MyCubeSize.Large) != _D) return "lista jest dla " + (_D ? "duzej" : "malej") + " siatki, a stacja jest inna";
-IMyProjector p = null, any = null;
-for (int i = 0; i < _F.Count; i++)
-{
-var q = _F[i];
-if (q.Closed || !q.IsFunctional) continue;
-any = q;
-if (q.IsWorking && q.IsProjecting && q.TotalBlocks == _a.Count) { p = q; break; }
-}
-if (p == null)
-{
-_d = null;
-return any == null ? "BRAK PROJEKTORA na tym gridzie (po dobudowaniu kliknij Recompile)" : !any.IsWorking ? "projektor wylaczony albo bez pradu" : !any.IsProjecting ? "projektor nic nie wyswietla, wczytaj " + _q
-: "projektor ma " + any.TotalBlocks + " blokow, lista " + _a.Count + ": to nie ten sam blueprint";
-}
-if (p == _d && p.ProjectionOffset == _G && p.ProjectionRotation == _u && p.Position == _H) return PlaceStep();
-_d = p; _c = p.CubeGrid; _G = p.ProjectionOffset; _u = p.ProjectionRotation; _H = p.Position;
-LayerPlacement();
-_b = -1; _g = _j = false; _m = 0; _p = -1;
-Place();
-return PlaceStep();
-}
-int placeAt = -1;
-Vector3I placeLo, placeHi, placeX, placeY, placeZ, placeZero;
-int totalThere, totalUnfinished, totalWrong;
-void Place()
-{
-var q = Quaternion.CreateFromYawPitchRoll(_u.X * MathHelper.PiOver2, _u.Y * MathHelper.PiOver2, _u.Z * MathHelper.PiOver2);
-Vector3I x = Turn(q, new Vector3I(1, 0, 0)), y = Turn(q, new Vector3I(0, 1, 0)), z = Turn(q, new Vector3I(0, 0, 1)), zero = _H - Axes(_G);
-_t.Clear(); sortAt = -1; _f = _Z = -1; placeAt = 0; totalThere = totalUnfinished = totalWrong = 0;
-placeLo = new Vector3I(int.MaxValue); placeHi = new Vector3I(int.MinValue);
-placeX = x; placeY = y; placeZ = z; placeZero = zero;
-}
-string PlaceStep()
-{
-if (placeAt < 0) return "";
-Vector3I x = placeX, y = placeY, z = placeZ, zero = placeZero, lo = placeLo, hi = placeHi;
-for (int n = 0; n < BlocksPerRun && WorkBudget && placeAt < _a.Count; n++, placeAt++)
-{
-int i = placeAt; var b = _a[i];
-b.Pos = zero + x * b.P.X + y * b.P.Y + z * b.P.Z;
-Vector3I a = zero + x * b.Lo.X + y * b.Lo.Y + z * b.Lo.Z, c = zero + x * b.Hi.X + y * b.Hi.Y + z * b.Hi.Z;
-b.Min = Vector3I.Min(a, c); b.Max = Vector3I.Max(a, c);
-b.S = St.Missing; b.Start = false; b.Front = x * b.Look.X + y * b.Look.Y + z * b.Look.Z; b.Up = x * b.Head.X + y * b.Head.Y + z * b.Head.Z;
-b.Cell = zero + x * b.PlanCell.X + y * b.PlanCell.Y + z * b.PlanCell.Z; b.Dir = x * b.PlanDir.X + y * b.PlanDir.Y + z * b.PlanDir.Z;
-lo = Vector3I.Min(lo, b.Min); hi = Vector3I.Max(hi, b.Max);
-Vector3I v;
-for (v.X = b.Min.X; v.X <= b.Max.X; v.X++) for (v.Y = b.Min.Y; v.Y <= b.Max.Y; v.Y++) for (v.Z = b.Min.Z; v.Z <= b.Max.Z; v.Z++) _t[v] = i;
-}
-placeLo = lo; placeHi = hi;
-if (placeAt < _a.Count) return "USTAWIAM PROJEKCJE " + placeAt + "/" + _a.Count;
-placeAt = -1; Configure();
-_S = lo; _T = hi;
-Vector3I s = hi - lo;
-_i = s.X >= s.Y && s.X >= s.Z ? 0 : s.Y >= s.Z ? 1 : 2;
-_r = int.MinValue;
-return "";
-}
-Vector3I Turn(Quaternion q, Vector3I v) { return Axes(Vector3I.Round(Vector3.Transform((Vector3)v, q))); }
-Vector3I Axes(Vector3I v)
-{
-var o = _d.Orientation;
-return -Base6Directions.GetIntVector(o.Left) * v.X + Base6Directions.GetIntVector(o.Up) * v.Y - Base6Directions.GetIntVector(o.Forward) * v.Z;
-}
-void Configure()
-{
-if (_d.GetProperty("KeepProjection") != null) Sandbox.ModAPI.Interfaces.TerminalPropertyExtensions.SetValueBool(_d, "KeepProjection", true);
-var all = new List<IMyTerminalBlock>();
-GridTerminalSystem.GetBlocksOfType(all, b => b.CubeGrid == _c && !_t.ContainsKey(b.Position));
-for (int i = 0; i < all.Count; i++)
-{
-var a = all[i] as IMyRadioAntenna; var c = all[i] as IMyBeacon; var t = all[i] as IMyBatteryBlock;
-if (a != null) { a.Enabled = true; a.EnableBroadcasting = true; a.Radius = AntennaRange; }
-if (c != null) { c.Enabled = BeaconRange > 0; if (BeaconRange > 0) c.Radius = BeaconRange; }
-if (t != null) { t.Enabled = true; t.ChargeMode = ChargeMode.Auto; }
-}
-}
-void Scan()
-{
-for (int n = 0; n < BlocksPerRun && WorkBudget && _b < _a.Count; n++, _b++)
-{
-var b = _a[_b];
-SetState(_b, Look(b));
-if (!_g) b.Start = AtStation(b);
-if (b.S == St.Missing) _y++;
-else if (b.S == St.Wrong) { _y++; _W++; }
-else { _s++; if (b.S == St.Unfinished) _V++; }
-}
-}
-St Look(Block b)
-{
-if (!_c.CubeExists(b.Pos))
-{
-Vector3I v;
-for (v.X = b.Min.X; v.X <= b.Max.X; v.X++) for (v.Y = b.Min.Y; v.Y <= b.Max.Y; v.Y++) for (v.Z = b.Min.Z; v.Z <= b.Max.Z; v.Z++) if (_c.CubeExists(v)) return St.Wrong;
-return St.Missing;
-}
-var s = _c.GetCubeBlock(b.Pos);
-if (s == null) return St.There;
-var fat = s.FatBlock;
-if (fat == null || fat.Min != b.Min || fat.Max != b.Max || s.BlockDefinition.TypeIdString != "MyObjectBuilder_" + b.K.Type || (s.BlockDefinition.SubtypeName ?? "") != b.K.Sub) return St.Wrong;
-return s.IsFullIntegrity ? St.Done : St.Unfinished;
-}
-bool AtStation(Block b)
-{
-Vector3I v;
-for (v.X = b.Min.X; v.X <= b.Max.X; v.X++) for (v.Y = b.Min.Y; v.Y <= b.Max.Y; v.Y++) for (v.Z = b.Min.Z; v.Z <= b.Max.Z; v.Z++)
-for (int d = 0; d < 6; d++)
-{
-Vector3I c = v + Dirs[d];
-if (!_t.ContainsKey(c) && _c.CubeExists(c) && _c.GetCubeBlock(c) == null) return true;
-}
-return false;
-}
-void Compare()
-{
-LayerDirection();
-_g = true; _I = _s == 0;
-if (_r == int.MinValue)
-for (int i = 0; i < _a.Count; i++) if (_a[i].Start) { _r = _a[i].Min[_i]; break; }
-int left = _d.RemainingBlocks;
-if (left != _U) return;
-if (left == _y) { _m = 0; _j = _s > 0; }
-else if (++_m > 2) _j = false;
-}
-void Listen()
-{
-StockListen();
-if (_c == null || placeAt >= 0) return;
-for (int received = 0; received < 32 && _N.HasPendingMessage; received++)
-{
-var m = _N.AcceptMessage();
-MyTuple<int, int, int> d;
-if(m.Data is MyTuple<int,int,int,Vector3I,Vector3I>) {
-var face=(MyTuple<int,int,int,Vector3I,Vector3I>)m.Data;
-if(face.Item2!=3 || face.Item1!=_f || face.Item4!=_aa || face.Item5!=_P)continue;
-d=new MyTuple<int,int,int>(face.Item1,face.Item2,face.Item3);
-} else if(m.Data is MyTuple<int,int,int>) d=(MyTuple<int,int,int>)m.Data;
-else continue;
-_A = _e;
-_Z = d.Item2 == 1 ? d.Item1 : -1;
-if (d.Item2 == 1) _Y = _e;
-if (d.Item3 == _B) continue;
-_B = d.Item3;
-if (d.Item2 == 9) { _k.Clear(); _l.Clear(); LayerReset(); }
-if (d.Item1 >= 0 && d.Item1 < _a.Count)
-{
-if (d.Item2 == 1 && d.Item1 == _f && !layerVerified.Contains(d.Item1)) _k.Add(d.Item1);
-else if (d.Item2 == 2) _k.Remove(d.Item1);
-else if (d.Item2 == 3 && d.Item1 == _f) for (int n = 0; n < 6; n++) if (Dirs[n] == _P) _l.Add(d.Item1 * 6 + n);
-}
-LayerReport(d.Item1, d.Item2);
-Save();
-}
-}
-bool Busy { get { return _f >= 0 && _Z == _f && _e - _A < 10; } }
-void Send()
-{
-if (!Busy)
-{
-_f = _g && (_j || _I) && AssignedWayClear() ? _p : -1;
-_aa = _X; _P = _L;
-}
-if (_e - _O < 0.3) return;
-if (_f >= 0)
-{
-SetState(_f, Look(_a[_f]));
-if (!Busy && !LayerPending(_f)) { if (layerJob == _f) { layerJob = -1; Save(); } _p = _f = -1; }
-}
-StockForecastTick(); if(!stockForecastReady)return;
-var sb = new StringBuilder("W1|");
-int left = _a.Count - totalThere; bool rest = totalUnfinished > 0 || _k.Count > 0;
-sb.Append(left).Append('|').Append(_a.Count).Append('|').Append(_g && _j && left == 0 && !rest ? 1 : 0).Append('|');
-sb.Append(_m > 2 ? "lista nie pasuje do projektora" : !_g || !_j && !_I ? "stacja sprawdza bloki" : _f >= 0 ? "" : layerNoJob ? "brak dostepnego podejscia: " + _z : "planuje kolejne zlecenie").Append('|');
-Vector3I lo = _c.Min, hi = _c.Max;
-Put(sb, lo).Append(','); Put(sb, hi).Append('|');
-Put(sb, Vector3I.Min(lo, _S)).Append(','); Put(sb, Vector3I.Max(hi, _T)).Append('|');
-if (_f >= 0)
-{
-var b = _a[_f];
-var slim = b.S == St.Unfinished ? _c.GetCubeBlock(b.Pos) : null;
-sb.Append(_f).Append(';'); Put(sb, _aa).Append(';'); Put(sb, _P).Append(';').Append((int)b.S).Append(';');
-sb.Append(slim != null ? (int)(slim.BuildLevelRatio * 1000) : 0).Append(';').Append(Name(b)).Append(';');
-if (slim == null) Recipe(sb, b);
-else
-{
-_C.Clear(); slim.GetMissingComponents(_C);
-bool first = true;
-for (int i = 0; i < b.K.Part.Length; i++)
-{
-int n; string c = _x[b.K.Part[i]];
-if (!_C.TryGetValue(c, out n) || n <= 0) continue;
-sb.Append(first ? "" : ",").Append(c).Append('*').Append(n); first = false; _C.Remove(c);
-}
-}
-if (Deep(b) > 0) sb.Append(';').Append(Deep(b));
-}
-sb.Append('|');
-sb.Append(stockForecast);
-string t = sb.ToString();
-if (t == _ab && _e - _O < 1) return;
-_ab = t; _O = _e;
-IGC.SendBroadcastMessage(Channel + ".job", new MyTuple<MatrixD, string>(_c.WorldMatrix, t));
-}
-static StringBuilder Put(StringBuilder sb, Vector3I v) { return sb.Append(v.X).Append(',').Append(v.Y).Append(',').Append(v.Z); }
-void Recipe(StringBuilder sb, Block b)
-{
-for (int i = 0; i < b.K.Part.Length; i++) sb.Append(i == 0 ? "" : ",").Append(_x[b.K.Part[i]]).Append('*').Append(b.K.Count[i]);
-}
-bool Undone(int i) { var s = _a[i].S; return s == St.Unfinished || s == St.There && _k.Contains(i); }
-int sortAt = -1, sortCopy;
-bool sortDirty;
-readonly SortedList<double, int> sortedWork = new SortedList<double, int>(), sortedMissing = new SortedList<double, int>();
-readonly List<int> nextWork = new List<int>(), nextMaterials = new List<int>();
-bool Sort()
-{
-if (sortAt < 0)
-{
-nextWork.Clear(); nextMaterials.Clear(); sortedWork.Clear(); sortedMissing.Clear();
-LayerDirection(); layerIndex = int.MaxValue; layerSupport = layerNoJob = false; layerFallbackAt = 0; layerNote = "";
-supportQueue.Clear(); Array.Clear(supportSeen, 0, supportSeen.Length);
-_J = _w = _K = sortCopy = 0; _M = ""; sortAt = 0; sortDirty = false;
-}
-for (int n = 0; n < ListRowsPerRun && WorkBudget && sortAt < _a.Count; n++, sortAt++)
-{
-int i = sortAt; var b = _a[i];
-if (LayerPending(i)) layerIndex = Math.Min(layerIndex, LayerOf(i));
-if (b.S == St.Done && _k.Remove(i)) sortDirty = true;
-if (Undone(i)) { sortedWork.Add(Rank(i), i); sortedMissing.Add(Rank(i), i); continue; }
-if (b.S != St.Missing) continue;
-double rank = Rank(i); sortedMissing.Add(rank, i);
-if (b.Start || Hangs(b)) { sortedWork.Add(rank, i); _K++; }
-}
-if (sortAt < _a.Count) return false;
-for (int n = 0; n < ListRowsPerRun && WorkBudget && sortCopy < Math.Max(sortedWork.Count, sortedMissing.Count); n++, sortCopy++)
-{
-if (sortCopy < sortedWork.Count && LayerOf(sortedWork.Values[sortCopy]) == layerIndex) nextWork.Add(sortedWork.Values[sortCopy]);
-if (sortCopy < sortedMissing.Count)
-{
-int id = sortedMissing.Values[sortCopy]; nextMaterials.Add(id);
-if (LayerOf(id) == layerIndex) SupportSeed(id);
-}
-}
-if (sortCopy < Math.Max(sortedWork.Count, sortedMissing.Count)) return false;
-_n.Clear(); _n.AddRange(nextWork); _o.Clear(); _o.AddRange(nextMaterials);
-sortAt = -1; if (sortDirty) Save(); return true;
-}
-void SetState(int i, St state)
-{
-St old = _a[i].S;
-bool marksChanged = false;
-if (state == St.Missing || state == St.Wrong) marksChanged = layerVerified.Remove(i);
-if (state == St.There)
-{
-if (!_k.Contains(i)) marksChanged |= layerVerified.Add(i);
-}
-if (state == St.Done) marksChanged |= _k.Remove(i);
-if (marksChanged) layerSavePending = true;
-if (old == state) return;
-if (old != St.Missing && old != St.Wrong) totalThere--;
-if (old == St.Unfinished) totalUnfinished--;
-if (old == St.Wrong) totalWrong--;
-_a[i].S = state;
-if (state != St.Missing && state != St.Wrong) totalThere++;
-if (state == St.Unfinished) totalUnfinished++;
-if (state == St.Wrong) totalWrong++;
-}
-bool Way(int i, out Vector3I cell, out Vector3I dir) { return Way(i, 2, false, out cell, out dir) || Way(i, 1, false, out cell, out dir) || Way(i, 0, false, out cell, out dir) || Way(i, 2, true, out cell, out dir) || Way(i, 0, true, out cell, out dir); }
-bool Way(int i, int calm, bool hole, out Vector3I cell, out Vector3I dir)
-{
-var b = _a[i];
-if (Deep(b) > 0)
-{
-dir = Flat(b) ? b.Front : b.Up; cell = Flat(b) ? b.Pos : (b.Min + b.Max) / 2 + dir;
-int n = Array.IndexOf(Dirs, dir);
-return !_l.Contains(i * 6 + n) && Free(cell, n, hole);
-}
-if (b.Turn >= 0)
-for (int n = 0; n < 6; n++) if (Dirs[n] == b.Dir && !Hollow(b, b.Dir) && !_l.Contains(i * 6 + n) && Free(b.Cell, n, hole) && (calm == 0 || Calm(b.Cell, n, calm))) { cell = b.Cell; dir = b.Dir; return true; }
-int sign = (b.Min[_i] + b.Max[_i]) / 2.0 >= _r ? 0 : 1;
-for (int n = 0; n < 6; n++)
-{
-int d = n == 0 ? _i * 2 + sign : n == 5 ? _i * 2 + 1 - sign : (_i * 2 + 1 + n) % 6;
-dir = Dirs[d];
-if (_l.Contains(i * 6 + d) || Hollow(b, dir)) continue;
-Vector3I v;
-for (v.X = b.Min.X; v.X <= b.Max.X; v.X++) for (v.Y = b.Min.Y; v.Y <= b.Max.Y; v.Y++) for (v.Z = b.Min.Z; v.Z <= b.Max.Z; v.Z++)
-{
-if (v[d / 2] != (d % 2 == 0 ? b.Max : b.Min)[d / 2]) continue;
-if (Free(v, d, hole) && (calm == 0 || Calm(v, d, calm))) { cell = v; return true; }
-}
-}
-cell = dir = Vector3I.Zero;
-return false;
-}
-static bool Hollow(Block b, Vector3I d) { return b.K.Type == "Drill" && d == b.Front; }
-static bool Flat(Block b) { return b.K.Type == "CameraBlock"; }
-static int Deep(Block b)
-{
-if (Flat(b)) return 21;
-if (b.Max - b.Min != new Vector3I(2)) return 0;
-return b.K.Type == "LargeGatlingTurret" ? b.K.Sub == "" ? 31 : 23 : b.K.Type == "LargeMissileTurret" && b.K.Sub == "" ? 23 : 0;
-}
-bool Calm(Vector3I c, int d, int calm)
-{
-int k;
-for (int n = 0; n < 6; n++)
-if (n / 2 != d / 2 && _t.TryGetValue(c + Dirs[d] + Dirs[n], out k) && _a[k].S == St.Missing && (calm == 2 ? Hangs(_a[k]) : _a[k].Max[d / 2] > _a[k].Min[d / 2])) return false;
-return true;
-}
-bool Hangs(Block b)
-{
-if(b.K.Type=="UpgradeModule")
-{
-bool machine=false;
-foreach(int id in b.Near)
-{
-var n=_a[id];if(n.K.Sub!="LargeRefinery")continue;
-machine=true;if(n.S!=St.Missing&&n.S!=St.Wrong)return true;
-}
-if(machine)return false;
-foreach(int id in b.Near)
-{
-var n=_a[id];
-if(n.K.Type!="Refinery"&&n.K.Type!="Assembler")continue;
-machine=true;
-if(n.S!=St.Missing&&n.S!=St.Wrong)return true;
-}
-if(machine)return false;
-}
-for (int j = 0; j < b.Near.Length; j++) { var s = _a[b.Near[j]].S; if (s != St.Missing && s != St.Wrong) return true; }
-return false;
-}
-bool Free(Vector3I c, int d, bool hole)
-{
-Vector3I f = Dirs[d], r = Dirs[(d + 2) % 6], u = Dirs[(d + 4) % 6], lo = _c.Min - 1, hi = _c.Max + 1;
-if (virtualBlock >= 0) { lo = Vector3I.Min(lo, _a[virtualBlock].Min - 1); hi = Vector3I.Max(hi, _a[virtualBlock].Max + 1); }
-if (hole) { c += f; if (SiteCubeExists(c)) return false; }
-int axis = d / 2;
-for (c += f; d % 2 == 0 ? c[axis] <= hi[axis] : c[axis] >= lo[axis]; c += f)
-{
-if (!WorkBudget) { accessBudgetYield = true; return false; }
-for (int i = -Clear; i <= Clear; i++)
-for (int j = -Clear; j <= Clear; j++) if (SiteCubeExists(c + r * i + u * j)) return false;
-}
-return true;
-}
-string Name(Block b) { return b.K.Sub.Length > 0 ? b.K.Sub : b.K.Type; }
-void Show()
-{
-var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.3.3 / LISTA WBUDOWANA" : "STACJA 1.3.3 / CUSTOM DATA");
-if (_q.Length > 0) sb.Append(": ").Append(_q);
-sb.Append('\n');
-if (_h.Length > 0) sb.Append(_h);
-else if (!_g) sb.Append("sprawdzam bloki...");
-else
-{
-int there = totalThere, un = totalUnfinished, wrong = totalWrong;
-sb.Append(_m > 2 ? "LISTA NIE PASUJE, nie buduj" : there == 0 ? "lista wczytana, postaw pierwszy blok" : !_j ? "sprawdzam liste..." : there == _a.Count ? (un > 0 || _k.Count > 0 ? "WSZYSTKO STOI, sa niedospawane" : "GOTOWE") : "LISTA OK");
-sb.Append("\nStoi ").Append(there).Append(" z ").Append(_a.Count).Append(", projektor: brakuje ").Append(_d.RemainingBlocks);
-if (layerIndex != int.MaxValue) sb.Append("\nWARSTWA ").Append(layerIndex + 1).Append('/').Append(layerHi[layerAxis] - layerLo[layerAxis] + 1).Append(" / os ").Append("XYZ"[layerAxis]).Append(layerSign > 0 ? " +" : " -");
-if (layerNote.Length > 0) sb.Append('\n').Append(layerNote);
-if (un > 0) sb.Append("\nNiedospawane: ").Append(un);
-if (wrong > 0) sb.Append("\nINNY BLOK W TYM MIEJSCU: ").Append(wrong);
-if (_p >= 0 && _m < 3)
-{
-var b = _a[_p];
-sb.Append("\nNastepny: ").Append(Name(b)).Append(", dojscie od ").Append(Side(_L));
-for (int i = 0; i < b.K.Part.Length; i++) sb.Append(i == 0 ? "\n  " : ", ").Append(_x[b.K.Part[i]]).Append(' ').Append(b.K.Count[i]);
-}
-sb.Append("\nDron: ").Append(_e - _A > 10 ? "nie melduje pracy" : Busy ? "spawa " + Name(_a[_f]) : "leci");
-if (_v > 0) sb.Append("\nBEZ DOJSCIA DLA DRONA: ").Append(_v).Append(" (").Append(_z).Append(')');
-if (there < _a.Count) sb.Append("\nDo postawienia teraz: ").Append(_K).Append(" (projektor: ").Append(_d.BuildableBlocksCount).Append(')');
-}
-string t = sb.ToString();
-_ae = t;
-Screen(t);
-}
-string Side(Vector3I d)
-{
-var o = _d.Orientation;
-return d == Base6Directions.GetIntVector(o.Forward) ? "przodu projektora" : d == -Base6Directions.GetIntVector(o.Forward) ? "tylu projektora" : d == Base6Directions.GetIntVector(o.Up) ? "gory projektora"
-: d == -Base6Directions.GetIntVector(o.Up) ? "dolu projektora" : d == Base6Directions.GetIntVector(o.Left) ? "lewej projektora" : "prawej projektora";
-}
-string _af = "";
-void Screen(string t)
-{
-if (t == _af || Me.SurfaceCount == 0) return;
-_af = t;
-var s = Me.GetSurface(0);
-s.ContentType = ContentType.TEXT_AND_IMAGE;
-s.Font = "Debug"; s.Alignment = TextAlignment.LEFT; s.TextPadding = 2;
-var sb = new StringBuilder(); int len = 0;
-var words = t.Replace("\n", " \n ").Split(' ');
-for (int i = 0; i < words.Length; i++)
-{
-if (words[i] == "\n") { sb.Append('\n'); len = 0; continue; }
-if (len > 0 && len + words[i].Length > 34) { sb.Append("\n  "); len = 2; }
-sb.Append(words[i]).Append(' '); len += words[i].Length + 1;
-}
-Vector2 m = s.MeasureStringInPixels(sb, "Debug", 1), v = s.SurfaceSize * 0.94f;
-s.FontSize = Math.Max(0.3f, Math.Min(2, Math.Min(v.X / Math.Max(1, m.X), v.Y / Math.Max(1, m.Y))));
-s.WriteText(sb);
-}
-int layerAxis, layerSign, layerIndex = int.MaxValue, layerJob = -1;
-Vector3I layerLo = new Vector3I(int.MaxValue), layerHi = new Vector3I(int.MinValue);
-bool layerSupport;
-int layerFallbackAt;
-bool layerNoJob;
-string layerNote = "";
-readonly Queue<int> supportQueue = new Queue<int>();
-bool[] supportSeen;
-readonly HashSet<int> layerVerified = new HashSet<int>();
-int accessCandidate = -1, accessAt, virtualBlock = -1;
-Vector3I accessCell, accessDir;
-bool accessSupport;
-bool accessBudgetYield;
-bool layerSavePending;
-string layerLayout = "";
-readonly HashSet<int> accessChain = new HashSet<int>();
-void LayerRecipe(StringBuilder sb, Block b)
-{
-if (b.S != St.Unfinished) { Recipe(sb, b); return; }
-var slim = _c.GetCubeBlock(b.Pos);
-if (slim == null) { Recipe(sb, b); return; }
-_C.Clear(); slim.GetMissingComponents(_C);
-bool first = true;
-foreach (var part in _C)
-if (part.Value > 0) { sb.Append(first ? "" : ",").Append(part.Key).Append('*').Append(part.Value); first = false; }
-}
-void LayerInit()
-{
-Vector3I size = layerHi - layerLo;
-layerAxis = BuildLayerAxis >= 0 && BuildLayerAxis <= 2 ? BuildLayerAxis : size.X >= size.Y && size.X >= size.Z ? 0 : size.Y >= size.Z ? 1 : 2;
-if (BuildLayerDirection != 0) layerSign = BuildLayerDirection > 0 ? 1 : -1;
-supportSeen = new bool[_a.Count];
-}
-void LayerDirection()
-{
-if (layerSign != 0) return;
-int anchor = _a[0].P[layerAxis];
-for (int i = 0; i < _a.Count; i++)
-if (_a[i].Start || _a[i].S != St.Missing && _a[i].S != St.Wrong) { anchor = _a[i].P[layerAxis]; break; }
-layerSign = anchor - layerLo[layerAxis] <= layerHi[layerAxis] - anchor ? 1 : -1;
-Save();
-}
-int LayerOf(int id)
-{
-return layerSign >= 0 ? _a[id].Lo[layerAxis] - layerLo[layerAxis] : layerHi[layerAxis] - _a[id].Hi[layerAxis];
-}
-bool LayerPending(int id)
-{
-return id >= 0 && id < _a.Count && (_a[id].S == St.Missing || _a[id].S == St.Wrong || Undone(id));
-}
-void LayerReset()
-{
-layerJob = -1; layerSign = BuildLayerDirection == 0 ? 0 : BuildLayerDirection > 0 ? 1 : -1;
-layerVerified.Clear();
-accessCandidate = virtualBlock = -1; accessChain.Clear();
-layerNote = ""; layerSupport = layerNoJob = false; layerFallbackAt = 0; sortAt = -1; _b = -1; _p = _f = _Z = -1;
-}
-void LayerReport(int id, int what)
-{
-if (id >= 0 && id < _a.Count && (id == layerJob || id == _f) && what == 2)
-{
-SetState(id, Look(_a[id]));
-if (_a[id].S == St.There || _a[id].S == St.Done) { layerVerified.Add(id); _k.Remove(id); }
-}
-if (id == layerJob && (what == 2 || what == 3))
-{
-if (what == 3)
-{
-_p = _f = _Z = -1; accessCandidate = -1; _b = _a.Count + 2;
-layerNote = "SZUKAM INNEJ STRONY BLOKU";
-return;
-}
-layerJob = -1; _p = -1; layerSupport = false;
-accessCandidate = -1;
-sortAt = -1; _b = -1;
-}
-}
-bool AssignedWayClear()
-{
-if (_p < 0) return true;
-int d = Array.IndexOf(Dirs, _L);
-accessBudgetYield = false;
-bool clear = d >= 0 && !_l.Contains(_p * 6 + d) && Free(_X, d, false);
-if (accessBudgetYield) return false;
-if (clear) return true;
-_p = _f = -1; accessCandidate = -1; _b = _a.Count + 2;
-layerNote = "DOJSCIE ZASLONIETE / SZUKAM INNEJ STRONY";
-return false;
-}
-string LayerStorage()
-{
-return "|L2," + layerAxis + "," + layerSign + "," + layerJob + "|" + string.Join(",", layerVerified) + "|" + layerLayout + "|C0";
-}
-void LayerLoad(string[] fields)
-{
-if(fields.Length<8||fields[7]!="C0")_l.Clear();
-bool current = fields.Length >= 5 && fields[4].StartsWith("L2,");
-if (!current) { _k.Clear(); layerJob = -1; }
-if (fields.Length < 5) return;
-var f = fields[4].Split(','); int axis, sign, job;
-if (f.Length != 4 || (f[0] != "L1" && f[0] != "L2") || !int.TryParse(f[1], out axis) || axis != layerAxis ||
-!int.TryParse(f[2], out sign) || (sign != 1 && sign != -1) || !int.TryParse(f[3], out job)) return;
-if (BuildLayerDirection != 0 && Math.Sign(BuildLayerDirection) != sign) return;
-layerSign = sign;
-if (current && job >= 0 && job < _a.Count) layerJob = job;
-if (fields.Length >= 6) Marks(fields[5], layerVerified, 1);
-if (fields.Length >= 7) layerLayout = fields[6];
-}
-void LayerPlacement()
-{
-string key = _d.EntityId + ":" + _G + ":" + _u + ":" + _H;
-if (layerLayout.Length > 0 && layerLayout != key)
-{
-layerVerified.Clear(); _k.Clear(); _l.Clear(); layerJob = -1; accessCandidate = -1;
-}
-layerLayout = key; layerSavePending = true;
-}
-void LayerAssign(int id, Vector3I cell, Vector3I dir, bool support)
-{
-bool changed = layerJob != id;
-layerJob = _p = id; _X = cell; _L = dir; _v = 0; _z = ""; _b = -1;
-layerSupport = support; layerNoJob = false; layerNote = LayerJobNote();
-if (changed) Save();
-}
-string LayerJobNote()
-{
-if (layerJob >= 0 && LayerOf(layerJob) > layerIndex)
-return "PRACA W WARSTWIE " + (LayerOf(layerJob) + 1) + " / WCZESNIEJSZE NADAL W KOLEJCE";
-return layerSupport ? "PODPORA / DOJSCIE DO WNETRZA" : "";
-}
-string LayerBlockDetail(int id)
-{
-var b = _a[id];
-int failed = 0; for (int d = 0; d < 6; d++) if (_l.Contains(id * 6 + d)) failed++;
-return "#" + id + " " + Name(b) + " " + b.S + " @ " + b.Pos + (failed > 0 ? " / odrzucone strony " + failed + "/6" : " / korytarz zajety");
-}
-void LayerChoose(int id, Vector3I cell, Vector3I dir, bool support)
-{
-accessChain.Clear(); AccessBegin(id, cell, dir, support);
-}
-void AccessBegin(int id, Vector3I cell, Vector3I dir, bool support)
-{
-accessCandidate = id; accessAt = 0; accessCell = cell; accessDir = dir; accessSupport = support;
-accessChain.Add(id); layerNote = "SPRAWDZAM DOJSCIE DO WNETRZA";
-}
-bool SiteCubeExists(Vector3I cell)
-{
-return virtualBlock >= 0 && cell.IsInsideInclusiveEnd(_a[virtualBlock].Min, _a[virtualBlock].Max) || _c.CubeExists(cell);
-}
-bool AccessShadow(Block obstacle, Block target)
-{
-for (int axis = 0; axis < 3; axis++)
-{
-int u = (axis + 1) % 3, v = (axis + 2) % 3;
-if (obstacle.Min[u] <= target.Max[u] + Clear && obstacle.Max[u] >= target.Min[u] - Clear &&
-obstacle.Min[v] <= target.Max[v] + Clear && obstacle.Max[v] >= target.Min[v] - Clear) return true;
-}
-return false;
-}
-void AccessStep()
-{
-int id = accessCandidate; var b = _a[id];
-SetState(id, Look(b));
-if (!LayerPending(id) || b.S == St.Wrong) { accessCandidate = -1; _b = -1; return; }
-if (b.S == St.Missing)
-{
-for (int rows = 0, rays = 0; rows < ListRowsPerRun && rays < 4 && WorkBudget && accessAt < _a.Count; rows++, accessAt++)
-{
-int other = accessAt; var t = _a[other]; Vector3I cell, dir, testCell, testDir;
-if (other == id || !LayerPending(other) || t.S == St.Wrong || !AccessShadow(b, t)) continue;
-rays++; accessBudgetYield = false;
-bool before = Way(other, out cell, out dir);
-if (accessBudgetYield) return;
-if (!before) continue;
-bool after;
-virtualBlock = id;
-try { after = Free(cell, Array.IndexOf(Dirs, dir), false); }
-finally { virtualBlock = -1; }
-if (accessBudgetYield) return;
-if (after) continue;
-if (!accessChain.Contains(other) && (t.S != St.Missing || t.Start || Hangs(t)))
-{ AccessBegin(other, cell, dir, true); layerNote = "NAJPIERW WNETRZE / POTEM OBUDOWA"; return; }
-virtualBlock = id;
-try { after = Way(other, out testCell, out testDir); }
-finally { virtualBlock = -1; }
-if (accessBudgetYield) return;
-if (after) continue;
-accessCandidate = -1; _w++; _M = "kolizja kolejnosci: " + Name(b) + " / " + Name(t);
-layerNote = "NIE ZAMYKAM DOJSCIA DO WNETRZA";
-return;
-}
-if (accessAt < _a.Count) return;
-}
-SetState(id, Look(b)); accessCandidate = -1;
-if (LayerPending(id) && b.S != St.Wrong)
-{
-Vector3I cell, dir; accessBudgetYield = false;
-if (Way(id, out cell, out dir)) LayerAssign(id, cell, dir, accessSupport);
-else if (accessBudgetYield) accessCandidate = id;
-else { _b = _a.Count + 2; layerNote = "DOJSCIE ZMIENIONE / SZUKAM DALEJ"; }
-}
-else _b = -1;
-}
-void SupportSeed(int id)
-{
-if (supportSeen[id]) return;
-supportSeen[id] = true; supportQueue.Enqueue(id);
-}
-bool LayerSupportStep()
-{
-for (int n = 0; n < ListRowsPerRun && WorkBudget && supportQueue.Count > 0; n++)
-{
-int id = supportQueue.Peek(); var b = _a[id];
-if (b.S != St.Missing) { supportQueue.Dequeue(); continue; }
-Vector3I cell, dir;
-if (b.Start || Hangs(b))
-{
-accessBudgetYield = false;
-bool found = Way(id, out cell, out dir);
-if (accessBudgetYield) return true;
-if (found) { supportQueue.Dequeue(); LayerChoose(id, cell, dir, true); return true; }
-}
-supportQueue.Dequeue();
-for (int j = 0; j < b.Near.Length; j++)
-if (_a[b.Near[j]].S == St.Missing) SupportSeed(b.Near[j]);
-}
-if (supportQueue.Count > 0) { layerNote = "SZUKAM PODPORY DO WARSTWY"; return true; }
-return false;
-}
-bool LayerFallbackStep()
-{
-for (int n = 0; n < ListRowsPerRun && WorkBudget && layerFallbackAt < _o.Count; n++)
-{
-int id = _o[layerFallbackAt]; var b = _a[id];
-if (LayerOf(id) <= layerIndex || !LayerPending(id) || b.S == St.Wrong)
-{ layerFallbackAt++; continue; }
-SetState(id, Look(b));
-if (!LayerPending(id) || b.S == St.Wrong || b.S == St.Missing && !b.Start && !Hangs(b))
-{ layerFallbackAt++; continue; }
-Vector3I cell, dir; accessBudgetYield = false;
-bool found = Way(id, out cell, out dir);
-if (accessBudgetYield) return true;
-layerFallbackAt++;
-if (found) { LayerChoose(id, cell, dir, false); return true; }
-return true;
-}
-if (layerFallbackAt < _o.Count) { layerNote = "SZUKAM NASTEPNEGO DOSTEPNEGO BLOKU"; return true; }
-return false;
-}
-double Rank(int i)
-{
-return (double)LayerOf(i) * (_a.Count + 1) + i;
-}
-void Pick()
-{
-if (!WorkBudget) return;
-if (accessCandidate >= 0) { AccessStep(); return; }
-Vector3I cell, dir;
-if (layerJob >= 0)
-{
-SetState(layerJob, Look(_a[layerJob]));
-if (LayerPending(layerJob) && _a[layerJob].S != St.Wrong &&
-(_a[layerJob].S != St.Missing || _a[layerJob].Start || Hangs(_a[layerJob])))
-{
-if (_p == layerJob) { _v = 0; _b = -1; layerNote = LayerJobNote(); return; }
-accessBudgetYield = false;
-bool found = Way(layerJob, out cell, out dir);
-if (accessBudgetYield) return;
-if (found) { LayerChoose(layerJob, cell, dir, LayerOf(layerJob) != layerIndex); return; }
-}
-layerJob = _p = -1; Save();
-}
-if (_J < _n.Count)
-{
-int i = _n[_J];
-SetState(i, Look(_a[i]));
-if (!LayerPending(i) || LayerOf(i) != layerIndex || _a[i].S == St.Wrong) { _J++; return; }
-accessBudgetYield = false;
-bool found = Way(i, out cell, out dir);
-if (accessBudgetYield) return;
-_J++;
-if (found) { LayerChoose(i, cell, dir, false); return; }
-_w++; if (_w < 4) _M += (_w > 1 ? "; " : "") + LayerBlockDetail(i);
-return;
-}
-if (_n.Count == 0 && layerIndex != int.MaxValue && LayerSupportStep()) return;
-if (layerIndex != int.MaxValue && LayerFallbackStep()) return;
-_p = -1; _v = _w; _z = _M; _b = -1;
-layerNoJob = true;
-layerNote = layerIndex == int.MaxValue ? "" : "BRAK DOSTEPNEGO ZADANIA / BRAKUJACE BLOKI NADAL W KOLEJCE";
-}
-const string EmbeddedBlueprint = @"WDL3|MAS_MobileBase v_1_0|Large|2319
+class _ai{public string Type,Sub;public int[]Part,Count;public int Critical;}class _j{public _ai K;public Vector3I P,Lo,Hi;public Vector3I Pos,Min,Max;public
+int[]Near;public _b S;public Vector3I Look,Front;public Vector3I Head,Up;public bool Start;public int Turn=-1;public Vector3I PlanCell,PlanDir;public Vector3I Cell,
+Dir;}enum _b{Missing,There,Unfinished,Done,Wrong}List<_j>_a=new List<_j>();List<_ai>_aI=new List<_ai>();string[]_Q=new string[0];string _I
+="",_bj="";bool _aJ;int _aK;Dictionary<Vector3I,int>_R=new Dictionary<Vector3I,int>();List<IMyProjector>_aL=new List<IMyProjector>();IMyProjector
+_k;IMyCubeGrid _d;Vector3I _aj,_aM;Vector3I _aN,_S,_aO;string _r="";int _T,_U;int _g=-1,_bk;int _V,_J,_aP,
+_aQ,_C;bool _n;bool _s,_aR;List<int>_D=new List<int>();List<int>_E=new List<int>();int _aS;int _h=-1,_W,_X,_bl;Vector3I
+_bm,_bn;string _ak="",_aT="";static Vector3I[]_e={new Vector3I(1,0,0),new Vector3I(-1,0,0),new Vector3I(0,1,0),new Vector3I(0,-1,0),new
+Vector3I(0,0,1),new Vector3I(0,0,-1)};static string[]_bo={"Right","Left","Up","Down","Backward","Forward"};IMyBroadcastListener _aU;double _f,_K=-99,_aV
+=-99,_aW=-99;int _c=-1,_aX=-1;int _F;long _t;double _aY,_bp=-99;const double _bR=60;Vector3I _al,_L;string _bq="";HashSet<int>
+_l=new HashSet<int>();HashSet<int>_M=new HashSet<int>();Dictionary<string,int>_am=new Dictionary<string,int>();public Program(){Runtime.UpdateFrequency=UpdateFrequency.Update10;
+_aU=IGC.RegisterBroadcastListener(Channel+".weld");_aZ=IGC.RegisterBroadcastListener(Channel+".pose2");_an=(UseEmbeddedBlueprint?_bS:Me.CustomData).Split('\n');
+GridTerminalSystem.GetBlocksOfType(_aL,b=>b.CubeGrid==Me.CubeGrid);}void _br(string s,HashSet<int>to,int _bT){var f=s.Split(',');int k;for(int i=0;i<f.Length;
+i++)if(int.TryParse(f[i],out k)&&k>=0&&k<_a.Count*_bT)to.Add(k);}public void Save(){if(_ao)return;Storage="SEAI2|"+_I+_a.Count+"|"+string.Join(",",
+_l)+"|"+string.Join(",",_M)+"|"+_F+"|"+_t+"|"+_u;}public void Main(string _a0,UpdateType _cl){_f+=Runtime.TimeSinceLastRun.TotalSeconds;
+if(_a0!=null&&_a0.Trim().ToLower()=="reset"){_l.Clear();_M.Clear();_c=_h=-1;_v=-1;_m=-1;_g=-1;Save();}if(_ao){_bU();
+Echo("STACJA 2.0 / WCZYTUJE MAS "+_a.Count+"/2319");return;}_bV();_bW();_r=_bj;if(_r.Length==0)_r=_bX();if(_r.Length==0){if
+(_x>=0){_bY();Echo("STACJA 2.0 / USTAWIAM LISTE "+Math.Max(0,_x)+"/"+_a.Count);return;}if(_g>=0&&_g<_a.Count)_bZ();else if
+(_g<0){_g=0;_V=_J=_aP=_aQ=0;_bk=_k.RemainingBlocks;}else if(_g==_a.Count){Compare();_g++;}else if(_g==_a.Count
++1){if(_s||_J==0)Sort();else _D.Clear();_g=-1;}if(_w>=0)_b0();if(_n&&(_s||_aR))_b1();_b2();}else{_g=-1;_n=_s=false;
+_C=0;_h=-1;}if(_f-_bs>=1||_r!=_bt||!string.IsNullOrWhiteSpace(_a0)){_bs=_f;_bt=_r;_b3();}Echo(_bu);Echo("\nCzas "+Runtime.LastRunTimeMs.ToString("0.00")
++" ms, instr. "+Runtime.CurrentInstructionCount);Runtime.UpdateFrequency=_f-_K>90&&(_n||_r.Length>0)?UpdateFrequency.Update100:UpdateFrequency.Update10;
+}double _bs=-99;string _bu="",_bt="";Vector3I _bv(string s,int i){int d=_ap?s[i]-'0':Array.IndexOf(_bo,s.Split(' ')[i]);if(d<0||d>5)throw
+new Exception("orientacja");return _e[d];}Vector3I _aq(string s){var a=_bw(s);return new Vector3I(a[0],a[1],a[2]);}int[]_bw(string s){if(s.Length==0)return new
+int[0];var f=s.Split(',');var a=new int[f.Length];for(int i=0;i<a.Length;i++)a[i]=int.Parse(f[i]);return a;}string _bX(){if((Me.CubeGrid.GridSizeEnum==
+VRage.Game.MyCubeSize.Large)!=_aJ)return"lista jest dla "+(_aJ?"duzej":"malej")+" siatki, a stacja jest inna";IMyProjector p=null,_Y=null;for(int i=0;i<_aL.Count;
+i++){var q=_aL[i];if(q.Closed||!q.IsFunctional)continue;_Y=q;if(q.IsWorking&&q.IsProjecting&&q.TotalBlocks==_a.Count){p=q;break;}}if(p==null){_k=null;
+return _Y==null?"BRAK PROJEKTORA na tym gridzie (po dobudowaniu kliknij Recompile)":!_Y.IsWorking?"projektor wylaczony albo bez pradu":!_Y.IsProjecting?"projektor nic nie wyswietla, wczytaj "
++_I:"projektor ma "+_Y.TotalBlocks+" blokow, lista "+_a.Count+": to nie ten sam blueprint";}if(p==_k&&p.ProjectionOffset==_aN&&p.ProjectionRotation==
+_S&&p.Position==_aO)return"";bool _ar=p!=_k;_k=p;_d=p.CubeGrid;_aN=p.ProjectionOffset;_S=p.ProjectionRotation;_aO=p.Position;_g=-1;_n=_s
+=false;_C=0;_h=-1;_b4();_a1|=_ar;return"";}void _b4(){var q=Quaternion.CreateFromYawPitchRoll(_S.X*MathHelper.PiOver2,_S.Y*MathHelper.PiOver2,
+_S.Z*MathHelper.PiOver2);_y=Turn(q,new Vector3I(1,0,0));_z=Turn(q,new Vector3I(0,1,0));_A=Turn(q,new Vector3I(0,0,1));_Z=_aO-_bx(_aN);
+_as=new Vector3I(int.MaxValue);_at=new Vector3I(int.MinValue);_R.Clear();_x=0;_c=_h=-1;_v=_m=-1;_w=-1;_D.Clear();
+_E.Clear();}void _bY(){for(int n=0;n<24&&Budget&&_x<_a.Count;n++,_x++){int i=_x;var b=_a[i];b.Pos=_Z+_y
+*b.P.X+_z*b.P.Y+_A*b.P.Z;Vector3I a=_Z+_y*b.Lo.X+_z*b.Lo.Y+_A*b.Lo.Z,c=_Z+_y*b.Hi.X+_z*b.Hi.Y+_A*b.Hi.Z;b.Min
+=Vector3I.Min(a,c);b.Max=Vector3I.Max(a,c);b.S=_b.Missing;b.Start=false;b.Front=_y*b.Look.X+_z*b.Look.Y+_A*b.Look.Z;b.Up=_y*b.Head.X+_z*
+b.Head.Y+_A*b.Head.Z;b.Cell=_Z+_y*b.PlanCell.X+_z*b.PlanCell.Y+_A*b.PlanCell.Z;b.Dir=_y*b.PlanDir.X+_z*b.PlanDir.Y+_A*
+b.PlanDir.Z;_as=Vector3I.Min(_as,b.Min);_at=Vector3I.Max(_at,b.Max);Vector3I v;for(v.X=b.Min.X;v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;
+v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)_R[v]=i;}if(_x<_a.Count)return;_aj=_as;_aM=_at;Vector3I s=_aM-_aj;_T=s.X>=
+s.Y&&s.X>=s.Z?0:s.Y>=s.Z?1:2;_U=int.MinValue;_x=-1;if(_a1){_a1=false;_b5();}}Vector3I Turn(Quaternion q,
+Vector3I v){return _bx(Vector3I.Round(Vector3.Transform((Vector3)v,q)));}Vector3I _bx(Vector3I v){var o=_k.Orientation;return-Base6Directions.GetIntVector(o.Left)
+*v.X+Base6Directions.GetIntVector(o.Up)*v.Y-Base6Directions.GetIntVector(o.Forward)*v.Z;}void _b5(){if(_k.GetProperty("KeepProjection")!=null)_k.SetValueBool("KeepProjection",
+true);var _aa=new List<IMyTerminalBlock>();GridTerminalSystem.GetBlocksOfType(_aa,b=>b.CubeGrid==_d&&!_R.ContainsKey(b.Position));for(int i=0;i<_aa.Count;
+i++){var a=_aa[i]as IMyRadioAntenna;var c=_aa[i]as IMyBeacon;var t=_aa[i]as IMyBatteryBlock;if(a!=null){a.Enabled=true;a.EnableBroadcasting=true;a.Radius=AntennaRange;
+}if(c!=null){c.Enabled=BeaconRange>0;if(BeaconRange>0)c.Radius=BeaconRange;}if(t!=null){t.Enabled=true;t.ChargeMode=ChargeMode.Auto;}}}void _bZ(){for(int n=0;n<
+BlocksPerRun&&_g<_a.Count;n++,_g++){var b=_a[_g];_b _b6=b.S;b.S=Look(b);if(_n&&_b6==_b.Missing&&b.S==_b.There&&_f-_aW<10&&_l.Add(_g))
+Save();if(!_n)b.Start=_b7(b);if(b.S==_b.Missing)_V++;else if(b.S==_b.Wrong){_V++;_aQ++;}else{_J++;if(b.S==_b.Unfinished)_aP++;
+}}}_b Look(_j b){if(!_d.CubeExists(b.Pos)){Vector3I v;for(v.X=b.Min.X;v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)
+if(_d.CubeExists(v))return _b.Wrong;return _b.Missing;}var s=_d.GetCubeBlock(b.Pos);if(s==null)return _b.There;var _a2=s.FatBlock;if(_a2==null||_a2.Min!=b.Min
+||_a2.Max!=b.Max||s.BlockDefinition.TypeIdString!="MyObjectBuilder_"+b.K.Type||(s.BlockDefinition.SubtypeName??"")!=b.K.Sub)return _b.Wrong;return s.IsFullIntegrity
+?_b.Done:_b.Unfinished;}bool _b7(_j b){Vector3I v;for(v.X=b.Min.X;v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)
+for(int d=0;d<6;d++){Vector3I c=v+_e[d];if(!_R.ContainsKey(c)&&_d.CubeExists(c)&&_d.GetCubeBlock(c)==null)return true;}return false;}void Compare(){_au
+=_V;_a3=_aP;_n=true;_aR=_J==0;if(_U==int.MinValue)for(int i=0;i<_a.Count;i++)if(_a[i].Start){_U
+=_a[i].Min[_T];break;}int _ab=_k.RemainingBlocks;if(_ab!=_bk)return;if(_ab==_V){_C=0;_s=_J>0;}else if(++_C>2)_s=false;}IMyBroadcastListener
+_aZ;Vector3D _by;double _a4=-99;int _N=-1,_a5=-1;long _u;bool PoseFresh{get{return _t!=0&&_N>=0&&_f-_a4<3;
+}}void _bV(){for(int n=0;n<24&&_aZ.HasPendingMessage;n++){var m=_aZ.AcceptMessage();if(!(m.Data is MyTuple<long,long,int,int,Vector3D>))continue;var
+d=(MyTuple<long,long,int,int,Vector3D>)m.Data;if(d.Item1!=0&&d.Item1!=Me.EntityId||d.Item2<=0||!d.Item5.IsValid())continue;if(d.Item4<0&&m.Source!=_t)continue;
+if(m.Source!=_t){if(_t!=0&&_f-_aY<_bR)continue;_t=m.Source;_u=0;_c=_h=-1;_m=-1;}if(d.Item2<_u||d.Item2==_u&&d.Item3
+<=_a5)continue;if(d.Item2!=_u){_u=d.Item2;_F=-1;_a5=-1;_c=_h=-1;_m=-1;_v=-1;if(_n)Sort();}_a5
+=d.Item3;_N=d.Item4;_by=d.Item5;_a4=_aY=_K=_f;}}void _bW(){for(int n=0;n<24&&_aU.HasPendingMessage;n++){var m=_aU.AcceptMessage();
+if(!(m.Data is MyTuple<long,long,int,int,int,MyTuple<Vector3I,Vector3I>>))continue;var d=(MyTuple<long,long,int,int,int,MyTuple<Vector3I,Vector3I>>)m.Data;if(m.Source
+!=_t||d.Item1!=Me.EntityId||d.Item2!=_u||_f-_a4>5)continue;int _o=d.Item4,_G=d.Item5;if(_G==1&&_o==_c&&_o>=0&&d.Item6.Item1==_al&&
+d.Item6.Item2==_L&&d.Item3==_F)_aW=_bp=_K=_f;if(d.Item3<=_F)continue;if(_G==9){_F=d.Item3;_l.Clear();_M.Clear();_c=_h=
+-1;_v=_m=-1;_g=-1;Save();continue;}if(_G==10)continue;if(_G<1||_G>3||_o!=_c||_o<0||d.Item6.Item1!=_al||d.Item6.Item2!=_L)
+continue;_F=d.Item3;_aY=_K=_f;if(_G==1){_aX=_o;_aW=_bp=_f;_l.Add(_o);}else{_aX=-1;_a[_o].S=Look(_a[_o]);if(_G==
+2){_l.Remove(_o);_v=-1;}else{int _bz=Array.IndexOf(_e,_L);if(_bz>=0)_M.Add(_o*6+_bz);_v=_o;}_c=_h=-1;_m=-1;Sort();
+}Save();}}bool Busy{get{return _c>=0&&_aX==_c&&_f-_K<10;}}void _b2(){if(_c<0&&_h>=0&&PoseFresh&&(_N==0||_N==4)){_c=_h;_al
+=_bm;_L=_bn;_h=-1;}if(_f-_aV<0.3)return;if(_c>=0)_a[_c].S=Look(_a[_c]);var sb=new StringBuilder("W2|");int _ab=_au;
+bool _b8=_a3>0||_l.Count>0;sb.Append(_ab).Append('|').Append(_a.Count).Append('|').Append(_n&&_s&&_ab==0&&!_b8?1:0).Append('|');
+sb.Append(_C>2?"lista nie pasuje do projektora":!_n||!_s&&!_aR?"stacja sprawdza bloki":_W>0?"do zespawania recznie: "+_ak:"").Append('|');Vector3I
+lo=_d.Min,hi=_d.Max;_O(sb,lo).Append(',');_O(sb,hi).Append('|');_O(sb,Vector3I.Min(lo,_aj)).Append(',');_O(sb,Vector3I.Max(hi,_aM)).Append('|');
+if(_c>=0){var b=_a[_c];var _av=b.S==_b.Unfinished?_d.GetCubeBlock(b.Pos):null;sb.Append(_c).Append(';');_O(sb,_al).Append(';');_O(sb,_L).Append(';').Append((int)b.S).Append(';');
+sb.Append(_av!=null?(int)(_av.BuildLevelRatio*1000):0).Append(';').Append(_aw(b)).Append(';');if(_av==null)_bA(sb,b);else{_am.Clear();_av.GetMissingComponents(_am);
+bool _ar=true;for(int i=0;i<b.K.Part.Length;i++){int n;string c=_Q[b.K.Part[i]];if(!_am.TryGetValue(c,out n)||n<=0)continue;sb.Append(_ar?"":",").Append(c).Append('*').Append(n);
+_ar=false;_am.Remove(c);}}if(_a6(b)>0)sb.Append(';').Append(_a6(b));}sb.Append('|');for(int i=0,n=0;i<_E.Count&&n<160;i++)if(_E[i]!=_c&&_a[_E[i]].S
+==_b.Missing){if(n++ >0)sb.Append(';');_bA(sb,_a[_E[i]]);}sb.Append('|').Append(_t).Append('|').Append(_u);string t=sb.ToString();if(t==_bq&&
+_f-_aV<1)return;_bq=t;_aV=_f;IGC.SendBroadcastMessage(Channel+".job",new MyTuple<MatrixD,string>(_d.WorldMatrix,t));}static StringBuilder _O(StringBuilder
+sb,Vector3I v){return sb.Append(v.X).Append(',').Append(v.Y).Append(',').Append(v.Z);}void _bA(StringBuilder sb,_j b){for(int i=0;i<b.K.Part.Length;i++)sb.Append(i
+==0?"":",").Append(_Q[b.K.Part[i]]).Append('*').Append(b.K.Count[i]);}bool _b9(int i){var s=_a[i].S;return s==_b.Unfinished||s==_b.There&&_l.Contains(i);
+}int _w=-1;List<int>_ax=new List<int>(),_a7=new List<int>();void Sort(){if(_w>=0)return;_w=0;_ax.Clear();_a7.Clear();
+}void _a8(List<int>_a9,int i){double _ca=_bB(i);int lo=0,hi=_a9.Count;while(lo<hi){int _ba=(lo+hi)/2;if(_bB(_a9[_ba])<=_ca)lo=_ba+1;else hi=_ba;}_a9.Insert(lo,i);
+}void _b0(){for(int n=0;n<32&&Budget&&_w<_a.Count;n++,_w++){int i=_w;var b=_a[i];if(b.S==_b.Done)_l.Remove(i);if(_b9(i))
+{_a8(_ax,i);continue;}if(b.S!=_b.Missing)continue;_a8(_a7,i);if(_J==0&&b.Start||_bC(b))_a8(_ax,i);}if(_w<_a.Count)
+return;_D.Clear();_D.AddRange(_ax);_E.Clear();_E.AddRange(_a7);_aS=0;_bl=_D.Count;_X=0;_aT="";_w=-1;}double
+_bB(int i){var b=_a[i];if(b.S!=_b.Missing)return i-1e6;if(b.Turn>=0)return b.Turn;int _bD=_U==int.MinValue?_aj[_T]:_U;int l=Math.Max(Math.Abs(b.Min[_T]
+-_bD),Math.Abs(b.Max[_T]-_bD));return l*1000+i*0.001;}class _bb{public Vector3I Cell;public int Side;public double Distance;}List<_bb>_ac
+=new List<_bb>();int _m=-1,_ay,_v=-1;Vector3I _az,_bE,_bF,_bG,_bH;int _aA,_aB;bool _aC;bool Budget{get{return
+Runtime.CurrentInstructionCount<Runtime.MaxInstructionCount*0.65;}}void _cb(int i){_m=i;_ay=0;_aC=false;_ac.Clear();
+var b=_a[i];for(int d=0;d<6;d++){if(_M.Contains(i*6+d)||_cc(b,_e[d]))continue;if(_a6(b)>0){Vector3I _bI=_bc(b)?b.Front:b.Up;if(_e[d]==_bI)_bJ(_bc(b)
+?b.Pos:(b.Min+b.Max)/2+_bI,d);continue;}Vector3I v;for(v.X=b.Min.X;v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)if(v[d/2]
+==(d%2==0?b.Max:b.Min)[d/2])_bJ(v,d);}_ac.Sort((a,b2)=>{int _bK=a.Distance.CompareTo(b2.Distance);return _bK!=0?_bK:a.Side.CompareTo(b2.Side);});
+}void _bJ(Vector3I c,int d){Vector3D _cd=Vector3D.Transform(((Vector3D)c+(Vector3D)_e[d]*0.5)*_d.GridSize,_d.WorldMatrix);_ac.Add(new _bb
+{Cell=c,Side=d,Distance=Vector3D.DistanceSquared(_by,_cd)});}int _ce(out Vector3I _bL,out Vector3I _bM){_bL=_bM=Vector3I.Zero;for(int _bN=0;
+_bN<CorridorCellsPerRun&&Budget;){if(_ay>=_ac.Count)return-1;var a=_ac[_ay];Vector3I f=_e[a.Side];if(!_aC){_az=a.Cell+f;
+_bE=_e[(a.Side+2)%6];_bF=_e[(a.Side+4)%6];_bG=_d.Min-1;_bH=_d.Max+1;_aA=_aB=-Clear;_aC=true;}if(!_az.IsInsideInclusiveEnd(_bG,_bH))
+{_bL=a.Cell;_bM=f;return 1;}_bN++;if(_d.CubeExists(_az+_bE*_aA+_bF*_aB)){_ay++;_aC=false;continue;}if(++_aB>Clear){_aB=-Clear;
+if(++_aA>Clear){_aA=-Clear;_az+=f;}}}return 0;}void _b1(){if(_c>=0||!PoseFresh||_N!=0&&_N!=4)return;if(_m<0){int i=-1;if(_v>=0)
+{i=_v;_v=-1;if(_a[i].S==_b.Done||_a[i].S==_b.There&&!_l.Contains(i))i=-1;}if(i<0){if(_aS>=_D.Count){_h=-1;_W=_X;_ak=_aT;
+return;}i=_D[_aS++];}_a[i].S=Look(_a[i]);if(_a[i].S==_b.Done||_a[i].S==_b.There&&!_l.Contains(i))return;_cb(i);}Vector3I c,d;
+int _p=_ce(out c,out d);if(_p==0)return;if(_p>0){_h=_m;_bm=c;_bn=d;_m=-1;_W=0;_ak="";}else{_X++;
+if(_X<4)_aT+=(_X>1?", ":"")+_aw(_a[_m]);_m=-1;}}static bool _cc(_j b,Vector3I d){return b.K.Type=="Drill"&&
+d==b.Front;}static bool _bc(_j b){return b.K.Type=="CameraBlock";}static int _a6(_j b){if(_bc(b))return 21;if(b.Max-b.Min!=new Vector3I(2))return 0;return
+b.K.Type=="LargeGatlingTurret"?b.K.Sub==""?31:23:b.K.Type=="LargeMissileTurret"&&b.K.Sub==""?23:0;}bool _cm(Vector3I c,int d,int _cf){int k;for(int n=0;n<6;n++)
+if(n/2!=d/2&&_R.TryGetValue(c+_e[d]+_e[n],out k)&&_a[k].S==_b.Missing&&(_cf==2?_bC(_a[k]):_a[k].Max[d/2]>_a[k].Min[d/2]))return false;
+return true;}bool _bC(_j b){for(int j=0;j<b.Near.Length;j++){var s=_a[b.Near[j]].S;if(s!=_b.Missing&&s!=_b.Wrong)return true;}return false;}bool _cn(Vector3I
+c,int d,bool _cg){Vector3I f=_e[d],r=_e[(d+2)%6],u=_e[(d+4)%6],lo=_d.Min-1,hi=_d.Max+1;if(_cg){c+=f;if(_d.CubeExists(c))return false;}for(c+=f;c.IsInsideInclusiveEnd(lo,
+hi);c+=f)for(int i=-Clear;i<=Clear;i++)for(int j=-Clear;j<=Clear;j++)if(_d.CubeExists(c+r*i+u*j))return false;return true;}string _aw(_j b){return b.K.Sub.Length
+>0?b.K.Sub:b.K.Type;}void _b3(){var sb=new StringBuilder("PROJEKTOR 2.0 / NAJBLIZSZE DOJSCIE");if(_I.Length>0)sb.Append(": ").Append(_I);sb.Append('\n');if
+(_r.Length>0)sb.Append(_r);else if(!_n)sb.Append("sprawdzam bloki...");else{int _aD=_a.Count-_au,un=_a3,_bO=_aQ;string
+_ch="terminal",_ci="sprawdz projekcje";sb.Append(_C>2?"LISTA NIE PASUJE, nie buduj":_aD==0?"lista wczytana, postaw pierwszy blok":!_s?"sprawdzam liste..."
+:_aD==_a.Count?(un>0?"WSZYSTKO STOI, sa niedospawane":"GOTOWE"):"LISTA OK");sb.Append("\nStoi ").Append(_aD).Append(" z ").Append(_a.Count).Append(", projektor: brakuje ").Append(_k.RemainingBlocks);
+if(un>0)sb.Append("\nNiedospawane: ").Append(un).Append(" (").Append(_ch).Append(')');if(_bO>0)sb.Append("\nINNY BLOK W TYM MIEJSCU: ").Append(_bO).Append(" (").Append(_ci).Append(')');
+if(_c>=0&&_C<3){var b=_a[_c];sb.Append("\nNastepny: ").Append(_aw(b)).Append(", dojscie od ").Append(Side(_L));for(int i=0;i<b.K.Part.Length;i++)
+sb.Append(i==0?"\n  ":", ").Append(_Q[b.K.Part[i]]).Append(' ').Append(b.K.Count[i]);}sb.Append("\nDron: ").Append(_f-_K>10?"nie melduje pracy":Busy?"spawa "
++_aw(_a[_c]):"leci");if(_W>0)sb.Append("\nBEZ DOJSCIA DLA DRONA: ").Append(_W).Append(" (").Append(_ak).Append(')');if(_aD<_a.Count)
+sb.Append("\nDo postawienia teraz: ").Append(_bl).Append(" (projektor: ").Append(_k.BuildableBlocksCount).Append(')');}string t=sb.ToString();_bu=t;_cj(t);
+}string Side(Vector3I d){var o=_k.Orientation;return d==Base6Directions.GetIntVector(o.Forward)?"przodu projektora":d==-Base6Directions.GetIntVector(o.Forward)
+?"tylu projektora":d==Base6Directions.GetIntVector(o.Up)?"gory projektora":d==-Base6Directions.GetIntVector(o.Up)?"dolu projektora":d==Base6Directions.GetIntVector(o.Left)
+?"lewej projektora":"prawej projektora";}string _bP="";void _cj(string t){if(t==_bP||Me.SurfaceCount==0)return;_bP=t;var s=Me.GetSurface(0);s.ContentType
+=ContentType.TEXT_AND_IMAGE;s.Font="Debug";s.Alignment=TextAlignment.LEFT;s.TextPadding=2;var sb=new StringBuilder();int _ad=0;var _ae=t.Replace("\n"," \n ").Split(' ');
+for(int i=0;i<_ae.Length;i++){if(_ae[i]=="\n"){sb.Append('\n');_ad=0;continue;}if(_ad>0&&_ad+_ae[i].Length>34){sb.Append("\n  ");_ad=2;}sb.Append(_ae[i]).Append(' ');
+_ad+=_ae[i].Length+1;}Vector2 m=s.MeasureStringInPixels(sb,"Debug",1),v=s.SurfaceSize*0.94f;s.FontSize=Math.Max(0.3f,Math.Min(2,Math.Min(v.X/Math.Max(1,m.X),v.Y
+/Math.Max(1,m.Y))));s.WriteText(sb);}bool _ao=true;string[]_an;int _aE,_i,_bd=-1,_H,_af;bool _ap,_aF;List<List<int>>
+_aG=new List<List<int>>();void _bU(){try{for(int n=0;n<ListRowsPerRun&&Budget&&_aE<_an.Length;n++,_aE++){var f=_an[_aE].Trim().Split('|');
+if(f[0].Length==0)continue;if(f[0]=="WDL1"||f[0]=="WDL2"||f[0]=="WDL3"){if(_i!=0||f.Length!=4)throw new Exception("naglowek");_aF=f[0]=="WDL3";_ap
+=f[0]=="WDL2";_I=f[1];_aJ=f[2]=="Large";_i=int.Parse(f[3]);if(_i<1||_i>30000||(f[2]!="Large"&&f[2]!="Small"))throw new Exception("rozmiar");
+}else if(_i==0||_bd>=0)throw new Exception("kolejnosc");else if(f[0]=="C")_Q=f[1].Split(',');else if(f[0]=="T"){var k=new _ai();int _bQ=f[1].IndexOf('/');
+k.Type=f[1].Substring(0,_bQ);k.Sub=f[1].Substring(_bQ+1);k.Critical=int.Parse(f[3]);var r=f[2].Split(',');k.Part=new int[r.Length];k.Count=new int[r.Length];for(int
+j=0;j<r.Length;j++){var q=r[j].Split('*');k.Part[j]=int.Parse(q[0]);k.Count[j]=int.Parse(q[1]);if(k.Part[j]<0||k.Part[j]>=_Q.Length||k.Count[j]<=0)throw new Exception("komponent");
+}_aI.Add(k);}else if(f[0]=="B"){var q=f[1].Split(';');if(q.Length!=6)throw new Exception("wiersz bloku");if(_aF){Vector3I p=(_a.Count==0?Vector3I.Zero
+:_a[_a.Count-1].P)+_be(q[1]);if(q[4].Length!=1)throw new Exception("orientacja");int _aH=_P(q[4]);if(_aH<0||_aH>=36)
+throw new Exception("orientacja");int[]_ag=_ck(q[5],_a.Count);_a.Add(new _j{K=_aI[_P(q[0])],P=p,Lo=p+_be(q[2]),Hi=p+_be(q[3]),
+Near=_ag,Look=_e[_aH/6],Head=_e[_aH%6]});_aG.Add(new List<int>(_ag));}else{Vector3I p=_aq(q[1]);_a.Add(new _j{K=_aI[int.Parse(q[0])],
+P=p,Lo=_ap&&q[2].Length==0?p:_aq(q[2]),Hi=_ap&&q[3].Length==0?p:_aq(q[3]),Near=_bw(q[5]),Look=_bv(q[4],0),Head=_bv(q[4],1)});}if(_a.Count>_i)
+throw new Exception("za duzo blokow");}else if(f[0]=="O"){var q=f[1].Split(';');var b=_a[int.Parse(q[0])];if(b.Turn>=0)throw new Exception("powtorzony plan");
+b.Turn=_aK++;b.PlanCell=_aq(q[1]);int d=Array.IndexOf(_bo,q[2]);if(d<0)throw new Exception("kierunek planu");b.PlanDir=_e[d];}else if(f[0]=="E")_bd
+=int.Parse(f[1]);else throw new Exception("nieznany wiersz");}if(_aE<_an.Length)return;if(_i==0||_bd!=_i||_a.Count!=_i)
+throw new Exception("lista ucieta: "+_a.Count+"/"+_i);if(_aK!=0&&_aK!=_i)throw new Exception("plan niepelny");for(int n=0;n<ListRowsPerRun
+&&Budget&&_H<_a.Count;n++,_H++){var b=_a[_H];if(Vector3I.Min(b.Lo,b.Hi)!=b.Lo||Vector3I.Dot(b.Look,b.Head)!=0)throw new Exception("geometria");
+for(int j=0;j<b.Near.Length;j++){int _ah=b.Near[j];if(_ah<0||_ah>=_i||_ah==_H)throw new Exception("sasiad");if(_aF){if
+(_ah<=_H)throw new Exception("kierunek polaczenia");_aG[_ah].Add(_H);}}}if(_H<_a.Count)return;if(_aF){for(int n
+=0;n<ListRowsPerRun&&Budget&&_af<_a.Count;n++,_af++){var _ag=_aG[_af];_ag.Sort();_a[_af].Near=_ag.ToArray();}if(_af
+<_a.Count)return;_aG.Clear();}_ao=false;_au=_a.Count;var a=(Storage??"").Split('|');if(a.Length==7&&a[0]=="SEAI2"&&a[1]==_I+
+_a.Count){_br(a[2],_l,1);_br(a[3],_M,6);int.TryParse(a[4],out _F);long.TryParse(a[5],out _t);long.TryParse(a[6],out _u);}}catch(Exception
+e){_ao=false;_bj="LISTA USZKODZONA: "+e.Message;}}int _P(string _q){if(_q.Length==0)return 0;bool _bf=_q[0]=='-';int _p=0;if(_bf
+&&_q.Length==1)throw new Exception("liczba");for(int i=_bf?1:0;i<_q.Length;i++){char c=_q[i];int _bg=c>='0'&&c<='9'?c-'0':c>='a'&&c<='z'?c-'a'+10:-1;
+if(_bg<0||_p>(int.MaxValue-_bg)/36)throw new Exception("liczba");_p=_p*36+_bg;}return _bf?-_p:_p;}Vector3I _be(string _q){if
+(_q.Length==0)return Vector3I.Zero;var _B=_q.Split(',');if(_B.Length!=3)throw new Exception("wektor");return new Vector3I(_P(_B[0]),_P(_B[1]),
+_P(_B[2]));}int[]_ck(string _q,int _bh){if(_q.Length==0)return new int[0];var _B=_q.Split(',');var _p=new int[_B.Length];for(int
+i=0;i<_B.Length;i++){int _bi=_P(_B[i]);if(_bi<=0||_bi>=_i-_bh)throw new Exception("polaczenie");_bh+=_bi;_p[i]=_bh;}return _p;
+}int _x=-1;int _au,_a3;bool _a1;Vector3I _y,_z,_A,_Z,_as,_at;const string
+_bS=@"WDL3|MAS_MobileBase v_1_0|Large|2319
 C|InteriorPlate,Construction,SmallTube,Motor,SteelPlate,LargeTube,MetalGrid,Display,Computer,Thrust,Superconductor,PowerCell,Reactor,Girder,BulletproofGlass,GravityGenerator,Detector,Medical,RadioCommunication
 T|Conveyor/LargeBlockConveyor|0*10,1*20,2*20,3*6,1*10,0*10|3
 T|CubeBlock/LargeBlockArmorSlope|4*10,4*3|0
@@ -3331,80 +2530,3 @@ B|s;1,,7;;1,,;8;
 B|18;4,,-8;;;w;
 B|18;-4,,;;;w;
 E|2319";
-string stockForecast = "";
-StringBuilder stockForecastNext = new StringBuilder();
-int[] stockForecastJobs;
-int stockForecastAt, stockForecastJob = -2;
-double stockForecastTime = -99;
-bool stockForecastReady;
-void StockForecastTick()
-{
-if(stockForecastJobs == null) {
-if(stockForecastReady && stockForecastJob == _f && _e-stockForecastTime < 3) return;
-stockForecastJobs = _o.ToArray(); stockForecastAt = 0; stockForecastJob = _f;
-stockForecastNext.Clear();
-}
-while(stockForecastAt < stockForecastJobs.Length && stockForecastNext.Length < 50000 && WorkBudget) {
-int id = stockForecastJobs[stockForecastAt++];
-if(id == stockForecastJob || !LayerPending(id) || _a[id].S == St.Wrong) continue;
-if(stockForecastNext.Length > 0) stockForecastNext.Append(';');
-LayerRecipe(stockForecastNext,_a[id]);
-}
-if(stockForecastAt < stockForecastJobs.Length && stockForecastNext.Length < 50000) return;
-stockForecast = stockForecastNext.ToString(); stockForecastReady = true;
-stockForecastJobs = null; stockForecastTime = _e;
-}
-IMyBroadcastListener supplyRequests;
-void StockListen()
-{
-if(supplyRequests==null)supplyRequests=IGC.RegisterBroadcastListener(Channel+".cargo");
-for(int n=0;n<16 && supplyRequests.HasPendingMessage;n++) {
-var m=supplyRequests.AcceptMessage();
-if(!(m.Data is MyTuple<long,long,int,int,string>))continue;
-var d=(MyTuple<long,long,int,int,string>)m.Data;
-if(d.Item1!=Me.EntityId || d.Item4<0 || d.Item4>=_a.Count ||
-d.Item4!=_f && d.Item4!=layerJob || d.Item5==null || !d.Item5.StartsWith("1;"))continue;
-IGC.SendBroadcastMessage(Channel+".cargo.reply",new MyTuple<long,long,int,int,int>(m.Source,d.Item2,d.Item3,0,d.Item4));
-}
-}
-void PathListen()
-{
-var input=IGC.UnicastListener;
-for(int count=0;count<4 && input.HasPendingMessage;count++)
-{
-var m=input.AcceptMessage();
-if(m.Tag!=Channel+".path" || !(m.Data is MyTuple<long,int,Vector3D,Vector3D,Vector3D>))continue;
-var p=(MyTuple<long,int,Vector3D,Vector3D,Vector3D>)m.Data;
-int answer=0;
-if(_c!=null && _h.Length==0 && p.Item2==_f && _f>=0)answer=PathCells(p.Item3,p.Item4,p.Item5);
-IGC.SendUnicastMessage(m.Source,Channel+".pathok",new MyTuple<long,int,int>(p.Item1,p.Item2,answer));
-}
-}
-int PathCells(Vector3D from, Vector3D to, Vector3D half)
-{
-if(!PathFinite(from)||!PathFinite(to)||!PathFinite(half)||half.X<=0||half.Y<=0||half.Z<=0||half.AbsMax()>20||Vector3D.Distance(from,to)>60)return 0;
-Vector3D lo=(Vector3D.Min(from,to)-half)/2.5-new Vector3D(0.5), hi=(Vector3D.Max(from,to)+half)/2.5+new Vector3D(0.5);
-Vector3I min=Vector3I.Max(_c.Min,new Vector3I((int)Math.Ceiling(lo.X),(int)Math.Ceiling(lo.Y),(int)Math.Ceiling(lo.Z)));
-Vector3I max=Vector3I.Min(_c.Max,new Vector3I((int)Math.Floor(hi.X),(int)Math.Floor(hi.Y),(int)Math.Floor(hi.Z)));
-if(min.X>max.X||min.Y>max.Y||min.Z>max.Z)return 1;
-Vector3I size=max-min+Vector3I.One;
-if((double)size.X*size.Y*size.Z>512)return 0;
-Vector3D delta=to-from, radius=half+new Vector3D(1.25);
-for(int x=min.X;x<=max.X;x++)for(int y=min.Y;y<=max.Y;y++)for(int z=min.Z;z<=max.Z;z++)
-{
-if(!WorkBudget)return 0;
-var cell=new Vector3I(x,y,z); if(!_c.CubeExists(cell))continue;
-Vector3D center=(Vector3D)cell*2.5;
-double enter=0,exit=1;bool overlap=true;
-for(int axis=0;axis<3;axis++)
-{
-double a=from.GetDim(axis)-center.GetDim(axis),v=delta.GetDim(axis),r=radius.GetDim(axis);
-if(Math.Abs(v)<1e-8) { if(Math.Abs(a)>=r-1e-6) { overlap=false;break; } continue; }
-double t0=(-r-a)/v,t1=(r-a)/v;if(t0>t1){double swap=t0;t0=t1;t1=swap;}
-enter=Math.Max(enter,t0);exit=Math.Min(exit,t1);if(enter>=exit-1e-8){overlap=false;break;}
-}
-if(overlap)return -1;
-}
-return 1;
-}
-bool PathFinite(Vector3D p) { return !double.IsNaN(p.X+p.Y+p.Z)&&!double.IsInfinity(p.X+p.Y+p.Z)&&p.AbsMax()<1e7; }
