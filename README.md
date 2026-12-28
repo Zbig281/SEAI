@@ -1,0 +1,101 @@
+# SEAI — Space Engineers
+
+Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
+
+Główny projekt to **Minerek** — dronka górnicza współpracująca ze statkiem matką przez protokół **PaoloDock**. Gotowy kod do wklejenia znajdziesz zawsze w pliku `Script.cs` wybranego skryptu.
+
+## Dostępne skrypty
+
+| Skrypt | Zastosowanie |
+|---|---|
+| **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
+| [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów w protokole PaoloDock. |
+| [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
+| [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
+| [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
+| [RoverDashboard](RoverDashboard/Script.cs) | Trzy ekrany pojazdu: prędkość, baterie i moc. |
+| [EnergyDashboard](EnergyDashboard/Script.cs) | Panel informacji o energii na ekranie kokpitu. |
+
+## Instalacja
+
+1. Wybierz skrypt z tabeli, otwórz jego `Script.cs` i na GitHub kliknij **Raw**. Skopiuj cały kod.
+2. W grze otwórz **Programmable Block → Edit / Edytuj** i zastąp zawartość kodem.
+3. Dopasuj ustawienia na początku pliku do swojego statku, a następnie sprawdź i zatwierdź kod.
+4. Komendy wpisuj w polu **Argument** i uruchamiaj przez **Run / Uruchom**. Można je również przypisać do paska kokpitu.
+
+W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy i wymagania różnią się między skryptami — poniższa instrukcja dotyczy **Minerka**.
+
+## Minerek
+
+### Co potrafi
+
+- Skanuje asteroidę przednimi kamerami, zapisuje wykryte obiekty i prowadzi radar 3D.
+- Sam szuka asteroidy, podlatuje i wykonuje serię równoległych otworów, zaczynając od środka.
+- Liczy głębokość od pozycji rozpoczęcia serii. Otwory mają wspólną płaszczyznę końca.
+- Przy limicie ładunku wycofuje się i wraca do matki. Dopasowuje prędkość i hamowanie do masy oraz dostępnego ciągu.
+- Korzysta z radiowej pozycji i zgody na dokowanie. Po utracie sygnału leci do ostatniej znanej pozycji i czeka na ponowną łączność.
+- Rozładowuje urobek i ładuje baterie. Po serwisie wraca do przerwanego zadania; po ukończeniu całej serii pozostaje u matki. Brak miejsca na rozładunek oznacza oczekiwanie.
+- Zapisuje historię lotu do diagnozowania problemów.
+
+### Wymagane bloki
+
+Na gridzie Minerka: **Programmable Block, kokpit, wiertła skierowane do przodu, kontenery, zasilanie, żyroskopy, silniki we wszystkich sześciu kierunkach, czujnik, kamery w sześciu kierunkach, tylny konektor i antena radiowa**. Z przodu może być kilka kamer — automat wykorzystuje je do skanowania.
+
+Matka musi obsługiwać **PaoloDock**; odpowiedni wariant w tym repo to [StartShipPaoloDock](StartShipPaoloDock/Script.cs). Kanał `DockChannel` musi być zgodny po obu stronach, a łączność antenowa dostępna. Sam beacon nie zastępuje wymiany danych o porcie.
+
+Minerek steruje blokami wyłącznie na swoim gridzie. Po podłączeniu przekazuje urobek do magazynów przez konektor. Nie zmienia zasięgu, zoomu ani ustawień nadawania kamer i anten. Kamery z **`[ZOOM]`** w nazwie pozostawia do ręcznego oglądania.
+
+### Komendy Minerka
+
+| Argument | Działanie |
+|---|---|
+| `start` | Uruchom wyprawę: odlot, szukanie asteroidy, kopanie i powrót. |
+| `kop` | Zacznij przy asteroidzie przed dziobem; jeśli jej nie ma, rozpocznij szukanie. |
+| `stop` | Zatrzymaj automat, włącz tłumiki i oddaj sterowanie graczowi. |
+| `kontynuuj` | Wznów przerwane zadanie w bieżącej sesji skryptu. |
+| `dock` | Wycofaj się z kopania, zadokuj u matki i pozostań przy niej. |
+| `reset` | Zapomnij bieżące zadanie. Zachowaj mapę, złoża, dok i logi. |
+| `log` | Zapisz historię lotu w **Custom Data / Danych własnych PB**, bez zmiany sterowania. |
+| `kop uran` / `start uran` | Leć do wcześniej zapisanego miejsca wydobycia danego surowca. |
+
+Rodzaj rudy jest zapamiętywany na podstawie urobku. Kamera wykrywa asteroidę i powierzchnię, ale nie rozpoznaje złoża przez skałę. Komenda z nazwą surowca wymaga wcześniejszego zapisania miejsca jego wydobycia.
+
+### Ustawienia kopania
+
+Parametry znajdują się na samej górze kodu. Domyślne wartości w wersji **3.5.3**:
+
+| Parametr | Wartość | Znaczenie |
+|---|---:|---|
+| `MinerDepth` | `20` | Głębokość w metrach od pozycji rozpoczęcia. |
+| `MinerHoles` | `50` | Liczba otworów, dozwolone 1–100. |
+| `MinerSpacing` | `0` | Automatyczny odstęp na podstawie obrysu statku; większa wartość ustawia metry ręcznie. |
+| `MinerCargoLimit` | `0.90` | Powrót przy 90% zapełnienia kontenerów lub wierteł. |
+| `NavSearchRadius` | `10000` | Promień poszukiwania od ostatniej znanej matki lub początku wyprawy. |
+| `NavApproachSpeed` | `5` | Maksymalna prędkość końcowego dolotu do asteroidy, w m/s. |
+
+Układ otworów rozwija się spiralnie: **4 → 2×2, 9 → 3×3, 25 → 5×5**. Liczba nie musi być kwadratem.
+
+### LCD i radar
+
+- **Kokpit:** bateria, stan zadania lub cargo oraz lista surowców.
+- **LCD cargo/statusu:** oznaczenie **`[SEAI] CARGO`**; informacje o kopaniu, ładunku, dolocie i dokowaniu.
+- **Osobny radar:** oznaczenie **`[SEAI] MAP`**.
+- **Radar na dziewięciu przezroczystych LCD:** ustaw panele w siatkę 3×3 przed kabiną, ze zgodną orientacją. Ręczna kolejność: **`[SEAI] RADAR 1`** do **`[SEAI] RADAR 9`**, od lewego górnego rogu, rzędami.
+
+Na radarze **A** oznacza asteroidę, **M** matkę, a pionowe kreski pokazują wysokość względem Minerka. Bliskie znaczniki mogą być grupowane. Ikona kresek pokazuje stan łączności z matką.
+
+### Logi i aktualizacja kodu
+
+Gdy dronka utknie albo wybierze nieprawidłowy ruch, użyj **`stop`**, następnie **`log`**. Otwórz **Dane własne / Custom Data jej bloku programowalnego** i skopiuj sekcję **`[SEAI FLIGHT LOG]`**. Log zawiera ostatnie 96 wpisów: fazę, cel, pozycję, ruch, masę oraz odczyty czujnika i kamer. Zatrzymanie automatu eksportuje go również automatycznie.
+
+Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w jego **Storage**. Kompilacja nie uruchamia lotu i nie zachowuje aktywnej serii kopania — nową serię rozpocznij przez `start` lub `kop`.
+
+**Stan 3.5.3:** poprawione wycofanie ze skały przed obrotem do matki i dodany rejestrator lotu. Kompilacja oraz 212 sprawdzeń kopania i 250 radia, nawigacji, serwisu i logów przeszły offline. Ostatnia poprawka wymaga jeszcze potwierdzenia w locie na serwerze; wykrywanie przeszkód nie jest pełną mapą wokseli.
+
+## Źródła i licencje
+
+[CargoBatteryDashboard/Source.cs](CargoBatteryDashboard/Source.cs) to czytelne źródło Minerka. Do edytora PB wklejaj gotowy **`Script.cs`** — czytelna wersja przekracza limit rozmiaru kodu PB.
+
+Licencja projektu: **GNU GPLv3**, pełny tekst w [LICENSE.txt](LICENSE.txt).
+
+Warianty StartShip zachowują licencję MIT autora **pa0l0s**. Warunki znajdują się przy poszczególnych skryptach: [StartShip/LICENSE](StartShip/LICENSE), [StartShipSurvivalKit/LICENSE](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock/LICENSE](StartShipPaoloDock/LICENSE).

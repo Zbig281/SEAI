@@ -1,7 +1,9 @@
-# Publish scripts and required licenses only.
+# Publish scripts, required licenses and the repository README only.
 *
 !*/
 !.gitignore
+!/README.md
+!/LICENSE.txt
 !*.cs
 !LICENSE
 
