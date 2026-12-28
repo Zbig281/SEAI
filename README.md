@@ -26,17 +26,19 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 
 W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy i wymagania różnią się między skryptami — poniższa instrukcja dotyczy **Minerka**.
 
-## Kilka spawarek przy jednej matce — dokowanie 1.1
+## Kilka statków przy jednej matce — matka 1.2
 
 Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](WelderPaoloDock/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
 
 We wszystkich tych skryptach pozostaw `DockChannel = "PaoloDock"` (także w Minerku). Wspólny kanał służy zgłoszeniom; odpowiedzi matka wysyła osobno do właściwego PB. Rozróżnia statki po rzeczywistym ID konektora, a LCD pokazuje także końcówkę ID przy nazwie. Nowa kopia blueprintu odrzuca odziedziczony port i matkę. Własny zapis tej samej spawarki zachowuje powiązanie po rekompilacji.
 
-Argument **`dock`** prosi o wolny, działający konektor matki z dostępnym wylotem. Zajęty poprzedni port jest zastępowany innym; przy braku dostępnych portów dron czeka i ponawia zgłoszenia. Matka rezerwuje port dla konkretnego drona, a zgody na manewr wydaje kolejno. Obsługuje maksymalnie `DockClients = 16` klientów; porzucone rezerwacje wygasają. Faktycznie podłączony statek nadal zajmuje swój port. Pierwsze ręczne podłączenie pozwala wskazać konkretną matkę, gdy w zasięgu jest ich kilka.
+Wersja **1.2** bazuje na nowym kodzie Pabla z 28.12.2026 i przywraca dodatek LCD. Argument **`dock`** prosi o wolny, działający konektor. Zajęty poprzedni port jest zastępowany innym; przy braku dostępnych portów dron czeka i ponawia zgłoszenia. Zachowano nową tabelę Pabla: maksymalnie 12 klientów, rezerwacje spawarek i kolejkę zgód na manewr. Faktycznie podłączony statek nadal zajmuje swój port. Pierwsze ręczne podłączenie pozwala wskazać konkretną matkę, gdy w zasięgu jest ich kilka.
+
+**`DockCheckClearance = false`** wyłącza odmowę portu na podstawie uproszczonego obrysu korytarza, zgłaszaną wcześniej jako „zasłonięty wylot 0 m”. To ustawienie dla konstrukcji, której prześwit sprawdził gracz. Nie wyłącza sprawdzania zajętości, sprawności portu ani zgody matki. `true` przywraca oryginalną kontrolę geometryczną Pabla.
 
 Komendy spawarki: `dock` — powrót, `stop` — sterowanie ręczne, `wylot` — odlot obok bazy, `start` — budowanie, `reset` — reset zgłoszonych bloków **stacji budowy**, nie pamięci portów. Zachowano oryginalną obsługę pobierania komponentów i ładowania baterii.
 
-**Kanał budowy jest oddzielny:** `Channel = "SpeedyWelder"` obsługuje `.job`/`.weld`. Dwa osobne stanowiska budowy potrzebują różnych `Channel` w dronie i odpowiadających mu skryptach stanowiska, ale mogą korzystać z jednej matki i wspólnego `DockChannel`. Ten wariant rozdziela dokowanie; nie dodaje podziału bloków między dwóch spawaczy tego samego zlecenia. Stary `DroneChannel` matki pozostaje obsługą pojedynczego drona starszego protokołu i nie jest używany przez nowe spawarki.
+**Kanał budowy jest oddzielny:** `Channel = "SpeedyWelder"` obsługuje `.job`/`.weld`. Dwa osobne stanowiska budowy potrzebują różnych `Channel` w dronie i odpowiadających mu skryptach stanowiska, ale mogą korzystać z jednej matki i wspólnego `DockChannel`. Ten wariant rozdziela dokowanie; nie dodaje podziału bloków między dwóch spawaczy tego samego zlecenia. Nowa matka przyjmuje również zgłoszenia `.dron` na `DroneChannel = "PaoloWelder"`, a odpowiedzi dla obu protokołów wysyła unicastem. Spawarka musi obsługiwać odbiór skierowany do własnego PB.
 
 Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednoczesnych próśb, zajętych portów, wygaśnięcia rezerwacji, kopii blueprintu oraz odbioru osobnych odpowiedzi. Dokowanie fizyczne na serwerze wymaga sprawdzenia w grze.
 
@@ -46,7 +48,7 @@ Wgraj pełny [StartShipPaoloDock/Script.cs](StartShipPaoloDock/Script.cs) do PB 
 
 Panel pokazuje ikony i liczbę połączonych statków, zgody na podejście, oczekujących, nazwy przydzielonych portów, ostatnie zgłoszenia RX i odpowiedzi TX oraz połączenia/odłączenia. Trzy statki na stronę; kolejne strony co 8 sekund. Nazwę obcego statku poznaje po fizycznym podłączeniu — wcześniej używa numeru jego konektora. Brak świeżego zgłoszenia przez 5 sekund oznacza brak sygnału, nawet gdy matka nadal nadaje odpowiedzi. Samo TX nie potwierdza odebrania wiadomości; „zadokowany” oznacza rzeczywisty stan Connected konektora.
 
-Sam panel jest informacyjny: włącza wyłącznie oznaczony LCD (także podczas ECO) i rysuje raz na sekundę. Respektuje `Ignore` w nazwie panelu. Historia i liczniki dotyczą sesji PB. Wersja 1.1 sterownika dodatkowo poprawia rezerwacje portów opisane wyżej; zachowuje dotychczasowe sterowanie słońcem, energią, produkcją i lotem matki. Wygląd i działanie na serwerze wymagają sprawdzenia w grze.
+Sam panel jest informacyjny: włącza wyłącznie oznaczony LCD (także podczas ECO) i rysuje raz na sekundę. Respektuje `Ignore` w nazwie panelu. Historia i liczniki dotyczą sesji PB. Wersja 1.2 zachowuje sterowanie słońcem, energią, produkcją i lotem z nowego kodu Pabla. Podgląd i 108 kontroli LCD sprawdzono offline; wyświetlanie na serwerze wymaga potwierdzenia w grze.
 
 ## Minerek
 
@@ -85,7 +87,7 @@ Rodzaj rudy jest zapamiętywany na podstawie urobku. Kamera wykrywa asteroidę i
 
 ### Ustawienia kopania
 
-Parametry znajdują się na samej górze kodu. Domyślne wartości w wersji **3.5.4**:
+Parametry znajdują się na samej górze kodu. Domyślne wartości w wersji **3.5.6**:
 
 | Parametr | Wartość | Znaczenie |
 |---|---:|---|
@@ -113,13 +115,13 @@ Gdy dronka utknie albo wybierze nieprawidłowy ruch, użyj **`stop`**, następni
 
 Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w jego **Storage**. Kompilacja nie uruchamia lotu i nie zachowuje aktywnej serii kopania — nową serię rozpocznij przez `start` lub `kop`.
 
-**Stan 3.5.5:** obsługa nowej matki Pabla przesłanej 28.12.2026, ze wspólną tabelą klientów i rezerwacjami portów spawarek. Kanał koparki nadal `PaoloDock`, format wiadomości bez zmian. Brak wolnego portu od razu unieważnia zgodę; ostatnia pozycja pozostaje wskazówką powrotu. Przy zmianie przydziału w korytarzu koparka cofa się po poprzedniej osi, ale zgłasza już nowy port bez wymuszania starego przydziału na matce. Niedokończone ręczne `dock bind` po odłączeniu nie blokuje wyboru innego wolnego portu. Kopanie, mapa, ustawienia kamer i anten pozostają zachowane.
+**Stan 3.5.6:** brak przydziału przy działającym radiu wyświetla „RADIO OK / BRAK PRZYDZIALU”, zamiast błędnego oczekiwania na radio. Zachowano obsługę nowej matki z 3.5.5: `PaoloDock`, unieważnianie zgody po NoPort, ostatnią pozycję jako wskazówkę powrotu i wycofanie po starej osi przy zmianie portu w korytarzu. Niedokończone ręczne `dock bind` po odłączeniu nie blokuje wyboru innego wolnego portu. Kopanie, mapa, ustawienia kamer i anten pozostają zachowane.
 
-Kompilacja Source/Script oraz **212 sprawdzeń kopania i 269 radia, nawigacji, kamer, serwisu i logów** przeszły offline. Testy obejmują rzeczywiste metody przydziału i formowania wiadomości z przesłanego kodu Pabla, współpracę ze spawarką, pełne doki, późniejsze zwolnienie portu oraz symulowany lot. Fizyka, bloki i geometria korytarzy są atrapami; wymagane jest potwierdzenie w grze. Pełny Script.cs mieści się w limicie PB również po zamianie końców linii na CRLF. Zachowano automatyczne włączanie wszystkich kamer (także `[ZOOM]`), zoom i limity serwera, wycofanie ze skały i logi.
+Kompilacja Source/Script obu skryptów przeszła offline. **275 kontroli radia, nawigacji, serwisu i logów** z matką SEAI 1.2 oraz **269 z oryginalną nową matką Pabla** przeszło, w tym przypadek dwóch zajętych portów i trzeciego odrzuconego przez obrys przy wylocie. Wyłączenie tej kontroli pozwala na przydział trzeciego portu, bez przejmowania zajętych. Użyto rzeczywistych metod protokołu i próbkowania korytarza, lecz bloki i fizyka są atrapami; wymagane jest potwierdzenie w grze. Pełny Script.cs mieści się w limicie PB także przy CRLF.
 
 ## Źródła i licencje
 
-[CargoBatteryDashboard/Source.cs](CargoBatteryDashboard/Source.cs) to czytelne źródło Minerka, a [StartShipPaoloDock/Source.cs](StartShipPaoloDock/Source.cs) — matki z panelem doków. Do edytora PB wklejaj gotowy **`Script.cs`** — czytelne wersje przekraczają limit rozmiaru kodu PB.
+[CargoBatteryDashboard/Source.cs](CargoBatteryDashboard/Source.cs) to źródło Minerka, a [StartShipPaoloDock/Source.cs](StartShipPaoloDock/Source.cs) — nowy kod Pabla z dodatkiem panelu doków. Do edytora PB wklejaj gotowy **`Script.cs`** — źródło Minerka przekracza limit rozmiaru kodu PB.
 
 Licencja projektu: **GNU GPLv3**, pełny tekst w [LICENSE.txt](LICENSE.txt).
 

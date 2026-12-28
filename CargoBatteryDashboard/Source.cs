@@ -1,4 +1,4 @@
-// SEAI / MINEREK 3.5.5 / KOPANIE + RADIO DOK + RADAR 3x3
+// SEAI / MINEREK 3.5.6 / KOPANIE + RADIO DOK + RADAR 3x3
 // ARGUMENTY (Run / Uruchom):
 // start - odlot, skan przodem, kopanie, powrot do matki.
 // kop - kop tutaj przy skale; bez skaly szukaj jak start.
@@ -115,7 +115,7 @@ MapLoad();
 FlightLoad();
 MinerRecover();
 NavDiscover();NavResetProbes();
-FlightAdd("BOOT 3.5.5");
+FlightAdd("BOOT 3.5.6");
 if(minerMessage!="GOTOWY / start")minerLcdUntil=15;
 }
 public void Save(){Storage=(autoUnload?"unload=on":"unload=off")+DockStorage()+CycleStorage()+MapStorage()+FlightStorage()+MinerOwnership();}
@@ -221,7 +221,7 @@ void FlightExport()
 try{
 const string begin="[SEAI FLIGHT LOG]",end="[/SEAI FLIGHT LOG]";
 string data=Me.CustomData??"";int a=data.LastIndexOf(begin,StringComparison.Ordinal),b=a<0?-1:data.IndexOf(end,a,StringComparison.Ordinal);
-string block=begin+"\n3.5.5 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
+string block=begin+"\n3.5.6 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
 Me.CustomData=a>=0&&b>=a?data.Substring(0,a)+block+data.Substring(b+end.Length):data+"\n"+block;
 }catch{Echo("LOG: BLAD ZAPISU Custom Data PB");}
 }
@@ -1211,7 +1211,7 @@ float h=canvasHeight;Rect(frame,0,0,512,h,background);
 Label(frame,"AUTODOK / RADIO",222,h*.12f,396,h*.13f,cyan,TextAlignment.CENTER);
 DrawRadioIcon(frame);
 Label(frame,dockHavePose?dockDistance.ToString("0.0")+" m":"SZUKAM PORTU",256,h*.32f,476,h*.16f,white,TextAlignment.CENTER);
-Label(frame,DockFresh()?"AKTUALNA POZYCJA MATKI":"CZEKAM NA RADIO MATKI",256,h*.49f,476,h*.08f,white,TextAlignment.CENTER);
+Label(frame,DockFresh()?"AKTUALNA POZYCJA MATKI":minerClock-dockHeard<=3?"RADIO OK / BRAK PRZYDZIALU":"CZEKAM NA RADIO MATKI",256,h*.49f,476,h*.08f,white,TextAlignment.CENTER);
 DrawMinerNotice(frame,minerMessage,white);
 Label(frame,"stop = STERUJ RECZNIE",256,h*.93f,476,h*.08f,amber,TextAlignment.CENTER);
 }
