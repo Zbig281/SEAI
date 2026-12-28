@@ -113,7 +113,9 @@ Gdy dronka utknie albo wybierze nieprawidłowy ruch, użyj **`stop`**, następni
 
 Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w jego **Storage**. Kompilacja nie uruchamia lotu i nie zachowuje aktywnej serii kopania — nową serię rozpocznij przez `start` lub `kop`.
 
-**Stan 3.5.4:** automatyczne włączanie kamer i raycastu obejmuje wszystkie kamery Minerka, także nazwane `[ZOOM]`. Po aktywacji kamera może potrzebować czasu na zgromadzenie zapasu skanowania. Zachowane poprawki wycofania ze skały i rejestrator lotu. Kompilacja oraz 212 sprawdzeń kopania i 257 radia, nawigacji, kamer, serwisu i logów przeszły offline. Ostatnia poprawka wymaga jeszcze potwierdzenia w grze; wykrywanie przeszkód nie jest pełną mapą wokseli.
+**Stan 3.5.5:** obsługa nowej matki Pabla przesłanej 28.12.2026, ze wspólną tabelą klientów i rezerwacjami portów spawarek. Kanał koparki nadal `PaoloDock`, format wiadomości bez zmian. Brak wolnego portu od razu unieważnia zgodę; ostatnia pozycja pozostaje wskazówką powrotu. Przy zmianie przydziału w korytarzu koparka cofa się po poprzedniej osi, ale zgłasza już nowy port bez wymuszania starego przydziału na matce. Niedokończone ręczne `dock bind` po odłączeniu nie blokuje wyboru innego wolnego portu. Kopanie, mapa, ustawienia kamer i anten pozostają zachowane.
+
+Kompilacja Source/Script oraz **212 sprawdzeń kopania i 269 radia, nawigacji, kamer, serwisu i logów** przeszły offline. Testy obejmują rzeczywiste metody przydziału i formowania wiadomości z przesłanego kodu Pabla, współpracę ze spawarką, pełne doki, późniejsze zwolnienie portu oraz symulowany lot. Fizyka, bloki i geometria korytarzy są atrapami; wymagane jest potwierdzenie w grze. Pełny Script.cs mieści się w limicie PB również po zamianie końców linii na CRLF. Zachowano automatyczne włączanie wszystkich kamer (także `[ZOOM]`), zoom i limity serwera, wycofanie ze skały i logi.
 
 ## Źródła i licencje
 

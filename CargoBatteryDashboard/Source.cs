@@ -1,4 +1,4 @@
-// SEAI / MINEREK 3.5.4 / KOPANIE + RADIO DOK + RADAR 3x3
+// SEAI / MINEREK 3.5.5 / KOPANIE + RADIO DOK + RADAR 3x3
 // ARGUMENTY (Run / Uruchom):
 // start - odlot, skan przodem, kopanie, powrot do matki.
 // kop - kop tutaj przy skale; bez skaly szukaj jak start.
@@ -115,7 +115,7 @@ MapLoad();
 FlightLoad();
 MinerRecover();
 NavDiscover();NavResetProbes();
-FlightAdd("BOOT 3.5.4");
+FlightAdd("BOOT 3.5.5");
 if(minerMessage!="GOTOWY / start")minerLcdUntil=15;
 }
 public void Save(){Storage=(autoUnload?"unload=on":"unload=off")+DockStorage()+CycleStorage()+MapStorage()+FlightStorage()+MinerOwnership();}
@@ -221,7 +221,7 @@ void FlightExport()
 try{
 const string begin="[SEAI FLIGHT LOG]",end="[/SEAI FLIGHT LOG]";
 string data=Me.CustomData??"";int a=data.LastIndexOf(begin,StringComparison.Ordinal),b=a<0?-1:data.IndexOf(end,a,StringComparison.Ordinal);
-string block=begin+"\n3.5.4 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
+string block=begin+"\n3.5.5 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
 Me.CustomData=a>=0&&b>=a?data.Substring(0,a)+block+data.Substring(b+end.Length):data+"\n"+block;
 }catch{Echo("LOG: BLAD ZAPISU Custom Data PB");}
 }
@@ -849,10 +849,12 @@ default:return subtype;
 }
 // ---- DOCK: PaoloDock radio protocol; mother script is not modified ----
 long dockOwnId,dockPortId,dockSeatId,dockBase,dockBoundPort;
+long dockNextPort; // 0 = current; -1 = no port; positive = reassigned while leaving old corridor
 Vector3D dockUp=Vector3D.Up,dockOwnOffset,dockVelocity,dockAngular,dockCenter;
 MatrixD dockLastFrame=MatrixD.Identity;
 IMyShipConnector dockOwn;
 bool dockActive,dockPending,dockHavePose,dockConsent,dockAvailable,dockBlocked,dockDepart;
+bool dockNoPort;
 int dockPhase; // -2 shaft clearance, -1 radio, 0 transit, 1 gate, 2 approach, 3 mating, 4 retreat
 long dockLearned;
 double dockAge,dockSeen=-1e9,dockHeard=-1e9,dockSent=-1e9,dockPersist=-1e9,dockDistance,dockRadius,dockHalf,dockLength,dockB0,dockB1;
@@ -893,7 +895,7 @@ MatrixD DockFace(IMyShipConnector c)
 MatrixD m=c.WorldMatrix;Vector3I f=Base6Directions.GetIntVector(c.Orientation.Forward),size=c.Max-c.Min+Vector3I.One;
 m.Translation+=m.Forward*(Math.Abs(f.X*size.X+f.Y*size.Y+f.Z*size.Z)*c.CubeGrid.GridSize*.5);return m;
 }
-bool DockFresh(){return dockHavePose&&minerClock-dockSeen<=3;}
+bool DockFresh(){return dockHavePose&&!dockNoPort&&minerClock-dockSeen<=3;}
 bool DockReady(){return DockFresh()&&dockConsent&&dockAvailable&&!dockBlocked;}
 void DockRelease()
 {
@@ -903,7 +905,8 @@ if(MinerOwn(dockOwn))DockSend(0);
 void DockSend(int flags)
 {
 if(!MinerOwn(dockOwn))return;
-long port=dockPortId;
+long port=dockNextPort!=0?Math.Max(0,dockNextPort):dockPortId;
+if(dockNextPort!=0)flags&=~2; // Do not force the old connector back onto the mother's client table.
 if(dockOwn.Status==MyShipConnectorStatus.Connected&&dockOwn.OtherConnector!=null)port=dockOwn.OtherConnector.EntityId;
 if(port!=0&&port==dockLearned)flags|=4;
 long host=minerClock-dockHeard>10?0:dockBase;
@@ -916,6 +919,8 @@ bool wants=dockActive||dockDepart;
 if(!MinerOwn(dockOwn)&&(wants||navRun||dockBase!=0||dockBoundPort!=0))
 {string error=DockSetup();if(error.Length>0){if(wants)minerMessage="DOK: "+error;return;}}
 bool listening=wants||navRun||dockBase!=0||dockBoundPort!=0;
+if(dockBoundPort!=0&&MinerOwn(dockOwn)&&dockOwn.Status!=MyShipConnectorStatus.Connected)
+{dockBoundPort=0;Save();} // bind identifies a physically connected mother, not a permanent port reservation.
 var input=IGC.UnicastListener;
 for(int i=0;i<32&&input.HasPendingMessage;i++)
 {
@@ -932,14 +937,15 @@ bool newBase=host!=dockBase;
 dockBase=host;dockHeard=minerClock;
 if(port==0)
 {
-dockAvailable=dockConsent=false;
+dockNoPort=true;dockNextPort=-1;dockAvailable=dockConsent=false;
 if(dockActive&&dockPhase>=2)dockPhase=4;
 if(newBase)Save();continue;
 }
 if((dockActive&&dockPhase>=2||cycleStage==2||navStage==NavStage.Depart)&&port!=dockPortId)
-{dockAvailable=dockConsent=false;dockPhase=4;continue;}
+{dockNextPort=port;dockAvailable=dockConsent=false;dockPhase=4;continue;}
 bool changed=port!=dockPortId;
-if(changed){dockLearned=0;dockUp=Vector3D.Up;dockPhase=dockPhase==-2?-2:0;}
+if(changed){FlightAdd("DOCK PORT "+dockPortId+" -> "+port);dockLearned=0;dockUp=Vector3D.Up;dockPhase=dockPhase==-2?-2:0;NavResetProbes();}
+dockNoPort=false;dockNextPort=0;
 dockPortId=port;dockLastFrame=MatrixD.CreateWorld(d.Item1.Translation,d.Item1.Forward,d.Item1.Up);dockVelocity=d.Item2;dockAngular=d.Item3;
 dockCenter=d.Item4;dockRadius=d.Item5;dockConsent=d.Item6.Item1;
 dockAvailable=d.Item6.Item2&&(d.Item6.Item4==0||d.Item6.Item4==dockOwnId);
@@ -964,7 +970,7 @@ command=string.Join(" ",command.Split((char[])null,StringSplitOptions.RemoveEmpt
 if(command=="stop"||command=="miner stop"){dockActive=dockPending=false;DockRelease();return false;}
 if(dockActive){if(command.Length>0)minerMessage="DOKOWANIE / stop = PRZERWIJ";return true;}
 if(command=="dock clear")
-{DockRelease();dockBase=dockPortId=dockBoundPort=dockLearned=0;dockHavePose=false;Save();minerMessage="DOK: BAZA USUNIETA";return true;}
+{DockRelease();dockBase=dockPortId=dockBoundPort=dockLearned=dockNextPort=0;dockHavePose=dockNoPort=false;Save();minerMessage="DOK: BAZA USUNIETA";return true;}
 if(command!="dock"&&command!="dock bind")return false;
 if(command=="dock bind"||!minerActive)
 {
@@ -973,7 +979,7 @@ if(command=="dock bind")
 {
 if(minerActive){minerMessage="DOK: NAJPIERW stop";return true;}
 if(dockOwn.Status!=MyShipConnectorStatus.Connected||dockOwn.OtherConnector==null){minerMessage="DOK: bind WYMAGA POLACZENIA / LUB UZYJ dock";return true;}
-dockBase=0;dockBoundPort=dockPortId=dockOwn.OtherConnector.EntityId;dockHavePose=false;dockLearned=0;
+dockBase=0;dockBoundPort=dockPortId=dockOwn.OtherConnector.EntityId;dockHavePose=dockNoPort=false;dockLearned=dockNextPort=0;
 DockSend(0);Save();minerMessage="DOK: PYTAM MATKE O RADIO";return true;
 }
 if(dockOwn.Status==MyShipConnectorStatus.Connected)
