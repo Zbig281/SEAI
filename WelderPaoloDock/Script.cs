@@ -1,4 +1,4 @@
-// SEAI SPAWARKA 1.2 / budowa jednego statku
+// SEAI SPAWARKA 1.3 / budowa jednego statku
 // Argumenty: start = buduj z portu; dock = wroc; stop = przerwij; wylot = odlec obok; reset = wyzeruj zgloszenia budowy.
 // Po wklejeniu kodu podlacz recznie do matki; start dopiero po uruchomieniu stacji projektora.
 // ------- CONFIG -------
@@ -58,7 +58,7 @@ false;_d.CollectAll=false;}}public void Main(string argument,UpdateType updateSo
 {Echo(_br);return;}_I=_bB;_bB=0;_a+=_I;Listen();ListenJob();if(_Q)_au=!Attached&&(_au||_i&&_b==St.Build)&&Vector3D.Distance(_k,_t)<_X
 +Clearance-4;Remind();AskTurn();if(_a-_bU>10)Scan();bool held=Attached;if(_bz&&!held){_V=_aK;_as=_a+0.2;}_bz=held;bool weigh=_as>0&&_a>=_as;if
 (weigh)_as=0;bool sec=weigh||_a-_bV>=1;if(sec){_bV=_a;Slow();}if(sec||_y||_b!=St.Docked&&_b!=St.Idle)Measure();Seat(held);if(!string.IsNullOrWhiteSpace(argument))
-Command(argument.Trim().ToLower());if(Flying)Watch();Step();Magnet();if(sec||_b!=_b2)Radio();Note(argument);bool way=_b==St.Undock||_b==St.Dock||_J,fixing
+Command(argument.Trim().ToLower());if(Flying)Watch();Step();NavigationJam();Magnet();if(sec||_b!=_b2)Radio();Note(argument);bool way=_b==St.Undock||_b==St.Dock||_J,fixing
 =_i&&(_b==St.Build||_b==St.Wait)||_au&&_b==St.Home,ask=_y||way||fixing||_b==St.Home;if(_d!=null&&(_b!=_bT||_a-_bW>=(ask?1:4))){_bW=_a;
 _bT=_b;long here=Mate(),port=here!=0?here:_q!=0?_q:_ai;IGC.SendBroadcastMessage(DockChannel+".dron",new MyTuple<long,long,long,int>(_d.EntityId,here
 !=0&&here!=_q?-1:Lone?0:_M,port,(ask?1:0)+(way?2:0)+(fixing?16:0)+(here==0&&port!=0&&_E.ContainsKey(port)?4:0)));if(_E.Count>0&&!way&&(here==0||here
@@ -69,9 +69,9 @@ r=AntennaRange;if(_b!=St.Dead&&_Q&&_a-_ah<10){r=Vector3D.Distance(_k,_t)+_X;if(!
 ?Math.Max(r,Vector3D.Distance(_k,_ab)+_Y):AntennaRange;r=Math.Min(AntennaRange,Math.Ceiling((r+AntennaSpare)/100)*100);}for(int i=0;i<_C.Count;i++){var a
 =_C[i];if(!Ok(a))continue;if(a.EnableBroadcasting!=on)a.EnableBroadcasting=on;if(!on||r<=a.Radius+1&&(r>=a.Radius-1||_a-_b3<5))continue;a.Radius=(float)r;
 _b3=_a;}}St _b2=St.Idle;double _b3=-99;bool _bC;int _cw;double _bB;bool Flying{get{return _b==St.Undock||_b==St.Wait||_b==St.Home||_b==St.Dock
-||_b==St.Build;}}static bool Ok(IMyTerminalBlock b){return b!=null&&!b.Closed&&b.IsFunctional;}void Enter(St s){if(!Flying)_bZ=_a;_aN=s==St.Home;_J=_aN
+||_b==St.Build;}}static bool Ok(IMyTerminalBlock b){return b!=null&&!b.Closed&&b.IsFunctional;}void Enter(St s){navJamSince=-1;if(!Flying)_bZ=_a;_aN=s==St.Home;_J=_aN
 &&(_J||_b==St.Undock||_b==St.Dock);_aj=-1;_b=s;_U=_a;_N=false;_a7=0;_aO=-1;_aP=0;_a8=_a6=false;if(s!=St.Docked)_y=false;if(Ok(_d)
-&&_d.ThrowOut)_d.ThrowOut=false;Release(s!=St.Docked);if(s==St.Build){_u=Ph.Go;_aw=_ax=_a;_z=-1;_R=0;_aQ=false;_a9=0;_ba=_a;}if(s==St.Docked)
+&&_d.ThrowOut)_d.ThrowOut=false;Release(s!=St.Docked);if(s==St.Build){siteLane=false;_u=Ph.Go;_aw=_ax=_a;_z=-1;_R=0;_aQ=false;_a9=0;_ba=_a;}if(s==St.Docked)
 {_bb=_a;_ak=-99;_bD=0;_bc=false;}if(Flying&&Ok(_f)){_f.SetAutoPilotEnabled(false);_f.DampenersOverride=false;}if(s==St.Docked)_aJ=0;Save();}void
 Release(bool on){_aR=0;_ac.Clear();_bd=float.NaN;for(int i=0;i<_n.Count;i++)if(!_n[i].Closed){_n[i].ThrustOverridePercentage=0;_n[i].Enabled=on;}for(int
 i=0;i<_H.Count;i++)if(!_H[i].Closed){var g=_H[i];g.Pitch=g.Yaw=g.Roll=0;g.GyroOverride=false;g.Enabled=on;}for(int i=0;i<_p.Count;i++)if(Ok(_p[i]))
@@ -174,7 +174,7 @@ if(up!=Vector3D.Zero&&ang<0.8){Vector3D p=Perp(up,_g);w+=_g*Rate(Math.Atan2(Vect
 <0.0005f&&Math.Abs(gy-_b4)<0.0005f&&Math.Abs(gz-_b5)<0.0005f)return;_bd=gx;_b4=gy;_b5=gz;for(int i=0;i<_H.Count;i++){var g=_H[i];if(!Ok(g))continue;Vector3D
 l=Vector3D.TransformNormal(w,MatrixD.Transpose(g.WorldMatrix));g.Pitch=(float)l.X;g.Yaw=(float)l.Y;g.Roll=(float)l.Z;g.GyroOverride=true;}}static double Rate(double
 ang){return MathHelper.Clamp(ang*1.5,-0.7,0.7);}static Vector3D Perp(Vector3D v,Vector3D unit){Vector3D r=v-unit*Vector3D.Dot(v,unit);return r.LengthSquared()>1e-8
-?Vector3D.Normalize(r):Vector3D.CalculatePerpendicularVector(unit);}enum Ph{Go,In,Work,Out}const double BallIn=0.171,BallR=1.3;const double WelderHalf=1.5;const double
+?Vector3D.Normalize(r):Vector3D.CalculatePerpendicularVector(unit);}enum Ph{Go,In,Work,Out,Exit}const double BallIn=0.171,BallR=1.3;const double WelderHalf=1.5;const double
 Lift=3;class Need{public string Part;public int Count;}IMyBroadcastListener _b0,_b1;class Feed{public MatrixD Grid;public string[]F;public double T=-99,FreeT;
 public bool New,Shift,Mine,Free,Job;}readonly Feed _bi=new Feed(),_G=new Feed();bool _i;bool _au;bool _bh;Vector3D _aS;int _b6=-1;double _bF;
 double _aT,_b7,_ba;bool _r,_P;bool _aQ,_bj;string _e="",_Z="",_bG="";double _F=-99,_ax,_Y;MatrixD _S;Vector3D _ab;
@@ -187,7 +187,7 @@ Feed j,bool ship){while(from.HasPendingMessage){var m=from.AcceptMessage();if(!(
 var f=d.Item2.Split('|');if(f.Length<(ship?11:9)||f[0]!="W1"||ship&&f[10]!=_M.ToString())continue;j.Grid=d.Item1;j.F=f;j.T=_a;j.New=true;j.Shift=f.Length>9;j.Mine
 =!j.Shift||f[9]==Me.EntityId.ToString();j.Job=f[7].Split(';').Length>6;bool free=j.Shift&&f[9]=="0"&&j.Job;if(free&&!j.Free)j.FreeT=_a;j.Free=free;if(ship)continue;
 var b=f[6].Split(',');Vector3D lo=Vector3D.Transform((Vector3D)Cell(b,0)*2.5,j.Grid),hi=Vector3D.Transform((Vector3D)Cell(b,3)*2.5,j.Grid);_aS=(lo+hi)/2;_aT=Vector3D.Distance(lo,
-hi)/2+2.2+Lift+6;_bh=true;}}void Choose(){if(_b==St.Build&&(_u!=Ph.Go||_aQ))return;bool heard=_a-_G.T<5;bool want=heard&&_G.Job&&(_G.Mine
+hi)/2+2.2+Lift+6;_bh=true;}}void Choose(){if(_b==St.Build&&(_u!=Ph.Go||_aQ||siteLane&&_bh&&Vector3D.Distance(_k,_aS)<_aT+4))return;bool heard=_a-_G.T<5;bool want=heard&&_G.Job&&(_G.Mine
 ||_G.Free&&(_b!=St.Build||_a-_G.FreeT>5));if(want)_b7=_a;bool fix=_r&&(want||_i&&_a-_b7<10&&(!heard||_G.Mine||_G.Free));if(fix==_i)
 return;_i=fix;Save();Log(fix?"NAPRAWA statku":"koniec naprawy");_z=_am=_v=-1;_s.Clear();_bn.Clear();_ax=_ba=_a;var j=fix?_G:_bi;_P
 =j.F!=null;_F=j.T;if(_P)Apply(j);if(!fix){_ab=_aS;_Y=_aT;}if(!fix&&_b==St.Build&&_e.Length==0&&_a-_bi.T>5)_e="naprawione";}void Apply(Feed
@@ -203,11 +203,11 @@ OtherFixes="czekam na kolej do naprawy";void AskTurn(){if(!_cb||!_r||_aB||_i&&!_
 +_Z:!_av?OtherFixes:!HasJob?"statek nie daje bloku":null;bool duty=_a-_G.T<30;if(duty&&!_bh)return"dyzur, nie ma nic do naprawy";if(!_P||_a
 -_F>10)return"nie slysze stacji budowy";if(_aB&&duty)return"dyzur: BUDOWA GOTOWA, nie ma nic do naprawy";if(_aB){_r=false;Save();return"BUDOWA GOTOWA";
 }if(!_av)return OtherBuilds;if(!HasJob)return"stacja nie daje bloku"+(_Z.Length>0?": "+_Z:"");double d=Vector3D.Distance(_ab,_t),min=_Y+_X
-+Clearance+15;if(d<min)return"stacja za blisko bazy: "+d.ToString("0")+" m, trzeba "+min.ToString("0")+" m";return null;}void Phase(Ph p){_u=p;_aw=_a;if(p!=Ph.Work)
++Clearance+15;if(d<min)return"stacja za blisko bazy: "+d.ToString("0")+" m, trzeba "+min.ToString("0")+" m";return null;}void Phase(Ph p){if(p==Ph.In&&!_i)siteLane=true;_u=p;_aw=_a;if(p!=Ph.Work)
 Weld(false);Save();}void Weld(bool on){for(int i=0;i<_p.Count;i++)if(Ok(_p[i])&&_p[i].Enabled!=on)_p[i].Enabled=on;}void Report(int block,
 int what,bool again=false){if(again&&_a-_cf<1)return;if(!again)_at++;_cf=_a;Say(_i,block,what);}void Say(bool ship,int block,int what){if(ship)IGC.SendBroadcastMessage(DockChannel+".fixed",new MyTuple<long,int,int,int>(_M,block,what,_at));else IGC.SendBroadcastMessage(Channel+".weld",new MyTuple<int,int,int>(block,what,_at));}Vector3D
 MassFor(Vector3D t,Vector3D f,Vector3D up){Vector3D c=Vector3D.Zero;for(int i=0;i<_p.Count;i++)if(Ok(_p[i])){c=_p[i].GetPosition()+_p[i].WorldMatrix.Forward
-*(WelderHalf-BallIn)-_k;break;}return t-f*Vector3D.Dot(c,_g)-up*Vector3D.Dot(c,_A)-f.Cross(up)*Vector3D.Dot(c,_g.Cross(_A));}void Build(){Vector3D sv=_i?PointV(_k)
+*(WelderHalf-BallIn)-_k;break;}return t-f*Vector3D.Dot(c,_g)-up*Vector3D.Dot(c,_A)-f.Cross(up)*Vector3D.Dot(c,_g.Cross(_A));}void Build(){if(_u==Ph.Exit){SiteExitTick();return;}Vector3D sv=_i?PointV(_k)
 :Vector3D.Zero;if(_aQ){if(_a9==0){_B=_g;_a9=1;_cg=_k;}Aim(_B,Vector3D.Zero);_ay=LaneTau;Vector3D gone=_k-_cg,drift=gone-_B*Vector3D.Dot(gone,_B);
 Drive(_B*Math.Min(2,0.3+0.2*(_a-_aw))-drift*0.8+sv-_m);if(gone.Length()>60||_P&&Vector3D.Distance(_k,_ab)>_Y){_aQ=false;_a9=0;if(!_r&&_e.Length
 ==0)_e="po rekompilacji";Phase(Ph.Go);}return;}if(!_P){_o=true;Aim(_g,Vector3D.Zero);Drive(sv-_m);if(_e.Length>0){_c=_e;Enter(St.Home);}return;
@@ -216,8 +216,8 @@ bool close=Vector3D.Distance(_k,_t)<_Y;bool ok=close?Fresh&&_a4&&_ag.Length()<0.
 >0)_e="naprawa czeka: "+_Z;else if(!Fresh||_a-_F>5){if(close||_a-_F>20)_e="nie slysze statku do naprawy";}else if(_a-_ba>(close?3:90))_e=
 "statek nie stoi dla drona";}if(_u==Ph.Go&&!ok&&!close&&_e.Length==0){_o=true;Aim(_g,Vector3D.Zero);Drive(sv-_m);return;}}if(_u==Ph.Go){if(_e.Length==
 0&&_aB)_e="BUDOWA GOTOWA";if(_e.Length==0&&!_r)_e="po rekompilacji";if(HasJob)_ax=_a;else if(_e.Length==0&&_a-_ax>20)_e=(_i?"naprawione"
-:"stacja nie daje bloku")+(_Z.Length>0?": "+_Z:"");if(_e.Length==0&&HasJob&&!Enough())_e="po komponenty";if(_e.Length>0){_c=_e;_e="";
-Enter(St.Home);return;}if(!HasJob){_o=true;Aim(_g,Vector3D.Zero);Drive(sv-_m);return;}if(_v!=_z||_bk!=_ad||_aV!=_T){_z=_v;_aA=_ca;
+:"stacja nie daje bloku")+(_Z.Length>0?": "+_Z:"");if(_e.Length==0&&HasJob&&!Enough())_e="po komponenty";if(_e.Length>0){if(BeginSiteExit(true))return;_c=_e;_e="";
+Enter(St.Home);return;}if(!HasJob){_o=true;Aim(_g,Vector3D.Zero);Drive(sv-_m);return;}if(siteLane&&_aV!=_T&&BeginSiteExit(false))return;if(_v!=_z||_bk!=_ad||_aV!=_T){_z=_v;_aA=_ca;
 _ad=_bk;_T=_aV;_aw=_a;Vector3D f0=Vector3D.TransformNormal((Vector3D)_T,_S),best=Vector3D.Zero;double most=-9;for(int k=0;k<6;k++){Vector3D
 a=k<2?_S.Right:k<4?_S.Up:_S.Forward;if(k%2==1)a=-a;if(Math.Abs(Vector3D.Dot(a,f0))>0.5)continue;double z=Vector3D.Dot(a,_A);if(z>most){most=z;best=a;}}_B
 =best;}}Vector3D f=Vector3D.TransformNormal((Vector3D)_T,_S);Vector3D face=At(_ad)+f*1.25;Vector3D goal=MassFor(face+f*(WeldGap+BallIn-_R),f,_B);
@@ -302,17 +302,17 @@ key=_bq;if(key!=_bq){_bq=key;Log(Where());_aY=-1;}bool still=Flying&&_b!=St.Wait
 =-1;else if(_aY<0){_aY=_a;_bQ=_a+10;}else if(_a>_bQ){_bQ=_a+30;Log("STOI od "+(_a-_aY).ToString("0")+" s: "+Where());}if(_bP
 &&_a-_cp>5)WriteLog();}string Where(){string s=_b+(_c.Length>0?" ("+_c+")":"")+(_o?" czeka":"");double push=0;for(int k=0;k<6;k++)push=Math.Max(push,_a1[k]);
 if(_b==St.Build){s+=" "+_u+" blok "+_z+" "+(_z==_v?_bG:"")+" komorka "+_ad.X+","+_ad.Y+","+_ad.Z+" strona "+_T.X+","+_T.Y+","+
-_T.Z;if(_z>=0)s+=" | do celu "+F(_ch)+" w bok "+F(_ci)+" m (osie stacji "+F(_bo.X)+" "+F(_bo.Y)+" "+F(_bo.Z)+") kat "+Deg(_g,_cj)+" obrot "
+_T.Z;if(_z>=0||_u==Ph.Exit)s+=" | do celu "+F(_ch)+" w bok "+F(_ci)+" m (osie stacji "+F(_bo.X)+" "+F(_bo.Y)+" "+F(_bo.Z)+") kat "+Deg(_g,_cj)+" obrot "
 +Deg(_A,_B);s+=" | sygnal stacji "+(_a-_F).ToString("0")+" s temu";}if(Flying)s+=" | v "+F(_m.Length())+" chce "+F(_aU.Length())+" m/s ciag "+(push*100).ToString("0")
 +"% masa "+(_V/1000).ToString("0.0")+" t acc "+F(_W)+" silniki "+_ar+"/"+_ap+" gyro "+_af;return s;}static string F(double x){return x.ToString("0.00");
-}static string Deg(Vector3D a,Vector3D b){return(Math.Acos(MathHelper.Clamp(Vector3D.Dot(a,b),-1,1))*180/Math.PI).ToString("0.0");}void Tell(){string name=_i&&
+}static string Deg(Vector3D a,Vector3D b){return(Math.Acos(MathHelper.Clamp(Vector3D.Dot(a,b),-1,1))*180/Math.PI).ToString("0.0");}void Tell(){string name=_b==St.Build&&_u==Ph.Exit?"WYLOT Z BUDOWY":_i&&
 _b==St.Build?"NAPRAWIA":Names[(int)_b];var sb=new StringBuilder("WELDER DRONE\n");sb.Append(name);if(_c.Length>0)sb.Append(" (").Append(_c).Append(')');sb.Append("\nBateria ").Append((_D
 *100).ToString("0")).Append("%  masa ").Append((_V/1000).ToString("0.0")).Append(" t");if(_Q)sb.Append("\nDo portu ").Append(Vector3D.Distance(_k,_l.Translation).ToString("0")).Append(" m");
 sb.Append(!Fresh?"\nBRAK SYGNALU PORTU: "+(_a-_a5<15?_by:(_b==St.Idle&&_M!=0&&!Attached?"moja baza milczy. Jesli to inna baza niz ostatnio albo ma nowy PB, daj mi dock. "
 :"")+"Nic nie odbieram na "+DockChannel+". Sprawdz linie Port drona na panelu PB bazy, "+(Attached?"":"antene bazy, ")+"wlasciciela obu PB"):!Open?"\nPORT ZAJETY ALBO BEZ PRADU"
 :Barred?"\nWYLOT Z PORTU ZASLONIETY":"");if(_b==St.Build&&_o)sb.Append("\nczeka na blok od stacji");if(_ao.Length>0)sb.Append("\nBRAKUJE: ").Append(_ao);
 if(_r||_b==St.Build){if(_i)sb.Append("\nNaprawa bazy, uszkodzone bloki: ").Append(_bl);else if(_P)sb.Append("\nBudowa: stoi ").Append(_az-_bl).Append(" z ").Append(_az);
-if(_b==St.Build)sb.Append("\n").Append(_u==Ph.Go?"leci do: ":_u==Ph.In?"podchodzi do: ":_u==Ph.Work?"spawa: ":"odsuwa sie, ").Append(_bG);sb.Append("\nLadunek ").Append((Cargo()
+if(_b==St.Build&&_u!=Ph.Exit)sb.Append("\n").Append(_u==Ph.Go?"leci do: ":_u==Ph.In?"podchodzi do: ":_u==Ph.Work?"spawa: ":"odsuwa sie, ").Append(_bG);sb.Append("\nLadunek ").Append((Cargo()
 *100).ToString("0")).Append('%');}sb.Append("\n\nKomendy: start wylot dock stop reset\nCzas ").Append(Runtime.LastRunTimeMs.ToString("0.00")).Append(" ms, instr. ").Append(Runtime.CurrentInstructionCount);
 _br=sb.ToString();try{Draw();}catch(Exception){_O=null;}string hud=!HudStatus&&_b!=St.Dead?"":"Dron: "+name+(_b==St.Dead?": "+_c:"")+(_b!=St.Docked&&_D
 <0.1?" SOS MALO PRADU":"");for(int i=0;i<_C.Count;i++)if(Ok(_C[i])&&_C[i].HudText!=hud)_C[i].HudText=hud;}enum Mood{None,Work,Ready,Rest,Wait,Broken}
@@ -344,3 +344,91 @@ ty-one.Y*sc/2),null,q,"White",TextAlignment.RIGHT,sc));}}}void Alarm(MySpriteDra
 Box(f,"Triangle",x,y,size*1.1f,size,c);Box(f,"SquareSimple",x,y+size*0.05f,size*0.12f,size*0.32f,ink);Box(f,"SquareSimple",x,y+size*0.37f,size*0.12f,size*0.12f,ink);
 }void Box(MySpriteDrawFrame f,string sprite,float x,float y,float w,float h,Color c,double rot=0){f.Add(new MySprite(SpriteType.TEXTURE,sprite,new Vector2(x,y),new
 Vector2(w,h),c,null,TextAlignment.CENTER,(float)rot));}
+
+// Wyjscie z korytarza przed oddaniem sterowania nawigacji wokol stacji.
+bool siteLane, siteExitHome;
+Vector3D siteExitDirection, siteExitUp, siteExitTarget;
+Vector3D navJamPosition;
+double siteExitRemaining, siteExitDemand, navJamSince = -1;
+
+bool BeginSiteExit(bool home)
+{
+    if (_i || !siteLane || !_bh) return false;
+    if (Vector3D.Distance(_k, _aS) >= _aT + 4) { siteLane = false; return false; }
+    siteExitDirection = Vector3D.TransformNormal((Vector3D)_T, _S);
+    if (siteExitDirection.LengthSquared() < 0.5)
+    {
+        NavigationBlocked("brak kierunku wyjscia z budowy");
+        return true;
+    }
+    siteExitDirection = Vector3D.Normalize(siteExitDirection);
+    siteExitUp = _B;
+    Vector3D offset = _k - _aS;
+    double along = Vector3D.Dot(offset, siteExitDirection), radius = _aT + 6;
+    double length = Math.Max(0, -along + Math.Sqrt(Math.Max(0, along * along - offset.LengthSquared() + radius * radius)));
+    siteExitTarget = _k + siteExitDirection * length;
+    siteExitHome = home;
+    navJamSince = -1;
+    Phase(Ph.Exit);
+    Log("WYLOT Z BUDOWY po korytarzu " + _T + " / " + F(length) + " m / " + (home ? _e : "zmiana strony"));
+    SiteExitTick();
+    return true;
+}
+
+void SiteExitTick()
+{
+    _o = false;
+    _ay = LaneTau;
+    Weld(false);
+    Vector3D error = siteExitTarget - _k;
+    siteExitRemaining = Vector3D.Dot(error, siteExitDirection);
+    Vector3D side = error - siteExitDirection * siteExitRemaining;
+    double lateral = side.Length();
+    _ch = siteExitRemaining; _ci = lateral; _cj = siteExitDirection;
+    _bo = Vector3D.TransformNormal(error, MatrixD.Transpose(_S));
+    Aim(siteExitDirection, siteExitUp);
+    if (error.Length() < 0.35 && _m.Length() < 0.3)
+    {
+        bool home = siteExitHome || _e.Length > 0;
+        siteLane = false;
+        Log("POZA BUDOWA / wyhamowal / " + (home ? "powrot do matki" : "nowa strona"));
+        if (home) { _c = _e; _e = ""; Enter(St.Home); }
+        else { _c = ""; _z = -1; _ax = _a; Phase(Ph.Go); Drive(-_m); }
+        return;
+    }
+    if (_a - _aw > 180) { NavigationBlocked("nie moge opuscic korytarza budowy"); return; }
+    double brake = Math.Max(0.01, 0.35 * _W), lag = 1.0;
+    double speed = Math.Min(CorridorSpeed, Math.Sqrt(brake * brake * lag * lag + 2 * brake * Math.Abs(siteExitRemaining)) - brake * lag);
+    if (siteExitRemaining < 0) speed = -Math.Min(1, speed);
+    bool lined = Vector3D.Dot(_g, siteExitDirection) > 0.995 && Vector3D.Dot(_A, siteExitUp) > 0.995 && lateral < 0.5;
+    if (!lined) speed = 0;
+    if (lateral > 0) side *= Math.Min(1, lateral * 0.8) / lateral;
+    _c = "wylot z budowy / " + Math.Max(0, siteExitRemaining).ToString("0.0") + " m";
+    Vector3D wanted = siteExitDirection * speed + side;
+    siteExitDemand = wanted.Length();
+    Vector3D correction = wanted - _m;
+    double demand = correction.Length(), limit = Math.Max(0.01, _W * 0.8) * _ay;
+    if (demand > limit) correction *= limit / demand;
+    Drive(correction);
+}
+
+void NavigationJam()
+{
+    bool monitored = _b == St.Home || _b == St.Build && _u == Ph.Exit;
+    Vector3D frame = _b == St.Home && Fresh ? PointV(_k) : Vector3D.Zero;
+    double wanted = _b == St.Build && _u == Ph.Exit ? siteExitDemand : (_aU - frame).Length();
+    bool blocked = monitored && !_o && wanted > 0.15 && (_m - frame).Length() < 0.15;
+    if (!blocked) { navJamSince = -1; return; }
+    if (navJamSince >= 0) navJamPosition += frame * _I;
+    if (navJamSince < 0 || Vector3D.Distance(_k, navJamPosition) > 0.2) { navJamSince = _a; navJamPosition = _k; }
+    else if (_a - navJamSince >= 8) NavigationBlocked("brak ruchu mimo ciagu przez 8 s");
+}
+
+void NavigationBlocked(string reason)
+{
+    Log("PRZERWANY LOT: " + reason + " | " + Where());
+    _y = _r = false; _e = ""; _c = "ZABLOKOWANY: " + reason + "; wyprowadz recznie";
+    navJamSince = -1;
+    Enter(St.Dead);
+    WriteLog();
+}
