@@ -1,6 +1,6 @@
 # SEAI — Space Engineers
 
-> **Aktualny zestaw: spawarka 1.8.6 + stacja projektora 1.3.2.** Kolejka budowy decyduje o materiałach; brak komponentów oznacza powrót po zapas. Przy zmianie strony: wycofanie do 50 m i zewnętrzna trasa wokół projektu. Kompilacja i testy offline przeszły; lot tej wersji w grze pozostaje do sprawdzenia.
+> **Aktualny zestaw: spawarka 1.8.7 + stacja projektora 1.3.2.** Kolejka budowy decyduje o materiałach; brak komponentów oznacza powrót po zapas. Po spawaniu: powrót tyłem po trasie wlotu do 30 m od miejsca zakończenia spawu, hamowanie i dopiero kolejny etap. Kompilacja i testy offline przeszły; lot tej wersji w grze pozostaje do sprawdzenia.
 
 Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
 
@@ -12,7 +12,7 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.6: uzupełnianie materiałów według kolejki, wycofanie 50 m i oblot projektu. |
+| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.7: uzupełnianie materiałów według kolejki, cofnięcie tyłem 30 m po spawaniu i zachowanie orientacji. |
 | [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3.2: kolejka warstw niezależna od cargo, dostęp do bloków i wbudowany MAS 2319 bloków. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
@@ -47,22 +47,22 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 
 ## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
 
-Aktualny zestaw: **spawarka 1.8.6 + stacja projektora 1.3.2**. Podmień oba kody, zachowując istniejącą projekcję i postęp.
+Aktualny zestaw: **spawarka 1.8.7 + stacja projektora 1.3.2**. Przy aktualizacji z 1.8.6 podmień tylko spawarkę. Stacja 1.3.2, projekcja i postęp pozostają bez zmian.
 
 1. Na spawarce uruchom `stop`.
 2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.2](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.6](Spawarka_PB/Script.cs).
+3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.7](Spawarka_PB/Script.cs).
 4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, również poza portem. Nie używaj `reset` i nie przesuwaj projekcji.
 
 **Kolejka i materiały:** stacja nie szuka już innego bloku pasującego do resztek w cargo. Gdy dronowi zabraknie komponentów na przydzielony blok, wycofuje się i wraca je uzupełnić, zachowując zamiar kontynuowania budowy. Raportuje konkretne braki. Warstwy, podpory i dostęp do bloku nadal decydują o kolejności; brak materiałów nie zmienia zadania. Stacja odpowiada starszemu dronowi na zapytanie `.cargo` zgodą na uzupełnienie, bez przestawiania kolejki.
 
 **Załadunek:** cel 100% rzeczywistego `MaxVolume` największego własnego kontenera, z zaokrągleniem do całych komponentów i zakresem pozostałych prac. `MaxCargoKg=0` usuwa limit 10 t. Dron zachowuje plan jednego załadunku, oddaje zbędne rzeczy z własnych inwentarzy i pobiera części na aktualny blok oraz następne z kolejki. Brak materiałów lub miejsca w bazie ma osobny komunikat. `OrderParts=true` zleca brakujące komponenty istniejącym montowniom. Po pięciu kursach materiałowych bez zmiany postępu i ładunku czeka na zmianę w porcie.
 
-**Zmiana strony i powrót:** zwykłe cofnięcie po spawaniu sprawdza teraz kamerę/sensor. Przy zmianie strony lub powrocie po materiały etapy wycofania mają wspólny punkt początkowy i limit 50 m (cel 49,5 m z tolerancją hamowania). Potem dron korzysta z zapamiętanej trasy po zewnętrznych punktach obrysu całego projektu. Każdy odcinek omija ten obrys; na narożniku dron hamuje, a orientację spawania ustawia dopiero przy końcowym wejściu. Nie wykonuje dawnych odlotów przed każdym obrotem ani ciągłego ustawiania się za kamerą.
+**Wycofanie po spawaniu — 1.8.7:** jeden powrót tyłem, bez obracania, do punktu 30 m od miejsca zakończenia spawania. Skrypt zapisuje faktycznie przebyty wlot i odtwarza go w odwrotnym kierunku. W punkcie końcowym hamuje; przejście do następnego bloku lub lotu po komponenty nie dolicza drugiego wycofania. Rekompilacja zachowuje zapis drogi i punkt początkowy cofnięcia, ale sama nie uruchamia lotu. Ręczne odlecenie poza tę drogę unieważnia możliwość jej odtwarzania.
 
-50 m dotyczy prostego wycofania, nie całej długości oblotu. Jeśli punkt po wycofaniu nadal leży wewnątrz obrysu rozległej projekcji, najpierw potrzebne jest potwierdzone kamerą/sensorem proste wyjście poza obrys. Punkt wejścia również musi leżeć na zewnątrz. Obrys trasy obejmuje wymiar drona podczas obrotu oraz 1 m na tolerancję punktu i hamowania. Nie zmienia to `Clear=0` stacji ani dostępu do pojedynczej komórki.
+Brak widoku bocznej kamery nie odrzuca zlecenia co 10 sekund. Hologram nie jest traktowany jak zbudowany kadłub: obrys oblotu korzysta z rzeczywistych granic budowy przekazanych przez stację. Na zapamiętanym wlocie brak nowego skanu nie zatrzymuje wycofania; rzeczywiste nowe trafienie kamerą/sensorem hamuje ruch. Chwilowe wykrycie gracza nie odrzuca strony spawania.
 
-**Bloki po tej samej stronie:** jeżeli oba końce dolotu są przed tą samą zewnętrzną ścianą zbudowanej części, dron przechodzi krótkim odcinkiem do następnego bloku. Nie dodaje odlotu 50 m przy każdym sąsiednim spawie.
+30 m dotyczy cofnięcia po spawaniu. Kolejny dolot wokół konstrukcji lub do matki może być dłuższy. Gdy po 30 m dron nadal jest wewnątrz obrysu używanego do planowania, szuka potwierdzonego geometrią wyjścia inną stroną, bez dodatkowego prostego odlotu do odległej ściany. Brak takiej trasy jest sygnalizowany postojem; sam zapis wlotu nie jest pełną mapą innych statków ani nowych przeszkód.
 
 Prędkość przelotu wynika z ciągu, masy i hamowania (`Cruise=0`, `CorridorSpeed=0`). Precyzyjne spawanie, dokowanie i odklinowanie mają osobne sterowanie. Odklinowanie reaguje po 10 s braku postępu. Kamery swojego grida i raycast włącza automatycznie; zoom i limit zasięgu pozostają bez zmian. Na zewnętrznej trasie brak bocznej kamery nie zatrzymuje lotu wyznaczonego z geometrii projektu; wykryte trafienie zatrzymuje ruch. Ten model nie jest pełną mapą innych statków i asteroid.
 
@@ -70,7 +70,7 @@ Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, 
 
 Aktualizacja zachowuje postęp i blueprint. Istniejący armor nie dostaje lotów kontrolnych po starcie/rekompilacji. Moduły wymagają podpory; długi blok jest jednym zadaniem zajmującym kilka warstw. Bloki bez dostępnego dojścia pozostają w planie.
 
-**Walidacja:** Source/Script obu PB kompilują się jako C#5 względem lokalnych bibliotek gry, bez ostrzeżeń. Test uzupełnienia wykazuje poprzednie dobieranie pracy na 1.8.5 i przechodzi na nowej wersji. Sprawdzono warstwy i wszystkie 2319 pozycji MAS, transfery komponentów, zachowanie zlecenia po uzupełnieniu, 60 par stron w obróconych układach oraz sześć modeli lotu z poleceniami silników/żyroskopu i wymiarami kadłuba 2,5 × 2,5 × 5,5 m. Pełny zestaw: 144884 asercje. To testy offline, bez fizyki Havok i potwierdzenia pełnego cyklu na serwerze.
+**Walidacja:** Source/Script obu PB kompilują się jako C#5 względem lokalnych bibliotek gry, bez ostrzeżeń. Test uzupełnienia wykazuje poprzednie dobieranie pracy na 1.8.5 i przechodzi na nowej wersji. Sprawdzono warstwy i wszystkie 2319 pozycji MAS, transfery komponentów, zachowanie zlecenia po uzupełnieniu, 60 par stron w obróconych układach oraz sześć modeli lotu z poleceniami silników/żyroskopu i wymiarami kadłuba 2,5 × 2,5 × 5,5 m. Pełny zestaw: 146976 asercji. Dodano regresję logu 21:46, zapis/wznowienie wlotu, cofnięcie 30 m z hamowaniem oraz brak drugiego odlotu. To testy offline, bez fizyki Havok i potwierdzenia pełnego cyklu na serwerze.
 
 ## Panel kontroli doków matki
 
