@@ -47,22 +47,22 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 
 ## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
 
-Aktualny zestaw: **spawarka 1.8.7 + stacja projektora 1.3.2**. Przy aktualizacji z 1.8.6 podmień tylko spawarkę. Stacja 1.3.2, projekcja i postęp pozostają bez zmian.
+Aktualny zestaw: **spawarka 1.8.8 + stacja projektora 1.3.2**. Przy aktualizacji z 1.8.6 lub 1.8.7 podmień tylko spawarkę. Stacja 1.3.2, projekcja i postęp pozostają bez zmian.
 
 1. Na spawarce uruchom `stop`.
 2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.2](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.7](Spawarka_PB/Script.cs).
+3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.8](Spawarka_PB/Script.cs).
 4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, również poza portem. Nie używaj `reset` i nie przesuwaj projekcji.
 
 **Kolejka i materiały:** stacja nie szuka już innego bloku pasującego do resztek w cargo. Gdy dronowi zabraknie komponentów na przydzielony blok, wycofuje się i wraca je uzupełnić, zachowując zamiar kontynuowania budowy. Raportuje konkretne braki. Warstwy, podpory i dostęp do bloku nadal decydują o kolejności; brak materiałów nie zmienia zadania. Stacja odpowiada starszemu dronowi na zapytanie `.cargo` zgodą na uzupełnienie, bez przestawiania kolejki.
 
 **Załadunek:** cel 100% rzeczywistego `MaxVolume` największego własnego kontenera, z zaokrągleniem do całych komponentów i zakresem pozostałych prac. `MaxCargoKg=0` usuwa limit 10 t. Dron zachowuje plan jednego załadunku, oddaje zbędne rzeczy z własnych inwentarzy i pobiera części na aktualny blok oraz następne z kolejki. Brak materiałów lub miejsca w bazie ma osobny komunikat. `OrderParts=true` zleca brakujące komponenty istniejącym montowniom. Po pięciu kursach materiałowych bez zmiany postępu i ładunku czeka na zmianę w porcie.
 
-**Wycofanie po spawaniu — 1.8.7:** jeden powrót tyłem, bez obracania, do punktu 30 m od miejsca zakończenia spawania. Skrypt zapisuje faktycznie przebyty wlot i odtwarza go w odwrotnym kierunku. W punkcie końcowym hamuje; przejście do następnego bloku lub lotu po komponenty nie dolicza drugiego wycofania. Rekompilacja zachowuje zapis drogi i punkt początkowy cofnięcia, ale sama nie uruchamia lotu. Ręczne odlecenie poza tę drogę unieważnia możliwość jej odtwarzania.
+**Wycofanie po spawaniu — 1.8.8:** jeden powrót tyłem, bez obracania, do punktu 10 m od miejsca zakończenia spawania. Skrypt zapisuje faktycznie przebyty wlot i odtwarza go w odwrotnym kierunku. Wycofanie utrzymuje orientację z końca spawania, zamiast przywracać przechył zapisany przed dolotem. Nie zadaje też naprzemiennego obrotu przy zerowym błędzie orientacji. Wskazanie odległości do punktu trasy (np. 0,54 m) nie oznacza szerokości przejścia. W punkcie końcowym hamuje; przejście do następnego bloku lub lotu po komponenty nie dolicza drugiego wycofania. Rekompilacja zachowuje zapis drogi i punkt początkowy cofnięcia, ale sama nie uruchamia lotu. Ręczne odlecenie poza tę drogę unieważnia możliwość jej odtwarzania.
 
 Brak widoku bocznej kamery nie odrzuca zlecenia co 10 sekund. Hologram nie jest traktowany jak zbudowany kadłub: obrys oblotu korzysta z rzeczywistych granic budowy przekazanych przez stację. Na zapamiętanym wlocie brak nowego skanu nie zatrzymuje wycofania; rzeczywiste nowe trafienie kamerą/sensorem hamuje ruch. Chwilowe wykrycie gracza nie odrzuca strony spawania.
 
-30 m dotyczy cofnięcia po spawaniu. Kolejny dolot wokół konstrukcji lub do matki może być dłuższy. Gdy po 30 m dron nadal jest wewnątrz obrysu używanego do planowania, szuka potwierdzonego geometrią wyjścia inną stroną, bez dodatkowego prostego odlotu do odległej ściany. Brak takiej trasy jest sygnalizowany postojem; sam zapis wlotu nie jest pełną mapą innych statków ani nowych przeszkód.
+10 m dotyczy cofnięcia po spawaniu. Kolejny dolot wokół konstrukcji lub do matki może być dłuższy. Gdy po 10 m dron nadal jest wewnątrz obrysu używanego do planowania, szuka potwierdzonego geometrią wyjścia inną stroną, bez dodatkowego prostego odlotu do odległej ściany. Brak takiej trasy jest sygnalizowany postojem; sam zapis wlotu nie jest pełną mapą innych statków ani nowych przeszkód.
 
 Prędkość przelotu wynika z ciągu, masy i hamowania (`Cruise=0`, `CorridorSpeed=0`). Precyzyjne spawanie, dokowanie i odklinowanie mają osobne sterowanie. Odklinowanie reaguje po 10 s braku postępu. Kamery swojego grida i raycast włącza automatycznie; zoom i limit zasięgu pozostają bez zmian. Na zewnętrznej trasie brak bocznej kamery nie zatrzymuje lotu wyznaczonego z geometrii projektu; wykryte trafienie zatrzymuje ruch. Ten model nie jest pełną mapą innych statków i asteroid.
 
@@ -70,7 +70,7 @@ Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, 
 
 Aktualizacja zachowuje postęp i blueprint. Istniejący armor nie dostaje lotów kontrolnych po starcie/rekompilacji. Moduły wymagają podpory; długi blok jest jednym zadaniem zajmującym kilka warstw. Bloki bez dostępnego dojścia pozostają w planie.
 
-**Walidacja:** Source/Script obu PB kompilują się jako C#5 względem lokalnych bibliotek gry, bez ostrzeżeń. Test uzupełnienia wykazuje poprzednie dobieranie pracy na 1.8.5 i przechodzi na nowej wersji. Sprawdzono warstwy i wszystkie 2319 pozycji MAS, transfery komponentów, zachowanie zlecenia po uzupełnieniu, 60 par stron w obróconych układach oraz sześć modeli lotu z poleceniami silników/żyroskopu i wymiarami kadłuba 2,5 × 2,5 × 5,5 m. Pełny zestaw: 146976 asercji. Dodano regresję logu 21:46, zapis/wznowienie wlotu, cofnięcie 30 m z hamowaniem oraz brak drugiego odlotu. To testy offline, bez fizyki Havok i potwierdzenia pełnego cyklu na serwerze.
+**Walidacja:** Source/Script obu PB kompilują się jako C#5 względem lokalnych bibliotek gry, bez ostrzeżeń. Test uzupełnienia wykazuje poprzednie dobieranie pracy na 1.8.5 i przechodzi na nowej wersji. Sprawdzono warstwy i wszystkie 2319 pozycji MAS, transfery komponentów, zachowanie zlecenia po uzupełnieniu, 60 par stron w obróconych układach oraz sześć modeli lotu z poleceniami silników/żyroskopu i wymiarami kadłuba 2,5 × 2,5 × 5,5 m. Pełny zestaw: 145854 asercji. Dodano regresję logu 21:46, zapis/wznowienie wlotu, cofnięcie 10 m z hamowaniem oraz brak drugiego odlotu. Regresja przechyłu wejściowego ±3,2° zawodzi na 1.8.7 i przechodzi po poprawce; sprawdzono cofnięcie 10 m, zapis końcowej orientacji i restart bez samoczynnego lotu. To testy offline, bez fizyki Havok i potwierdzenia pełnego cyklu na serwerze.
 
 ## Panel kontroli doków matki
 
