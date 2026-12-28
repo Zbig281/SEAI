@@ -1,4 +1,4 @@
-// SEAI STACJA DRUKOWANIA 1.2.2 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
+// SEAI STACJA DRUKOWANIA 1.3 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
 // Cala lista jest w tym kodzie. Wklej calosc do EDIT; Custom Data nie wymaga zmiany.
 // Projektor: blueprint Workshop 3619923340. Argument reset: zapomnij zgloszenia blokow. Start/stop na PB SPAWARKI.
 // ------- CONFIG -------
@@ -8,7 +8,7 @@ const float AntennaRange = 2000;       // m, set on every start and recompile
 const float BeaconRange = 1000;        // m, if the station has one; 0 = beacon off
 const int ListRowsPerRun = 100; // gorny limit wierszy listy na przebieg
 const int BlocksPerRun = 60;           // blocks checked in one run
-const int Clear = 1;                   // free cells on every side of the way of the drone, which is one cell wide
+const int Clear = 0;                   // free cells on every side of the way of the drone, which is one cell wide
 static readonly int BuildLayerAxis = -1; // -1 = dlugosc blueprintu; 0 = X, 1 = Y, 2 = Z (osie blueprintu)
 static readonly int BuildLayerDirection = 0; // 0 = od konca blizszego poczatkowi budowy; 1 = min -> max, -1 = max -> min
 // ----------------------
@@ -282,7 +282,6 @@ return any == null ? "BRAK PROJEKTORA na tym gridzie (po dobudowaniu kliknij Rec
 : "projektor ma " + any.TotalBlocks + " blokow, lista " + _a.Count + ": to nie ten sam blueprint";
 }
 if (p == _d && p.ProjectionOffset == _G && p.ProjectionRotation == _u && p.Position == _H) return PlaceStep();
-
 _d = p; _c = p.CubeGrid; _G = p.ProjectionOffset; _u = p.ProjectionRotation; _H = p.Position;
 LayerPlacement();
 _b = -1; _g = _j = false; _m = 0; _p = -1;
@@ -394,6 +393,7 @@ else if (++_m > 2) _j = false;
 }
 void Listen()
 {
+StockListen();
 if (_c == null || placeAt >= 0) return;
 for (int received = 0; received < 32 && _N.HasPendingMessage; received++)
 {
@@ -430,6 +430,7 @@ if (_f >= 0)
 SetState(_f, Look(_a[_f]));
 if (!Busy && !LayerPending(_f)) { if (layerJob == _f) { layerJob = -1; Save(); } _p = _f = -1; }
 }
+StockForecastTick(); if(!stockForecastReady)return;
 var sb = new StringBuilder("W1|");
 int left = _a.Count - totalThere; bool rest = totalUnfinished > 0 || _k.Count > 0;
 sb.Append(left).Append('|').Append(_a.Count).Append('|').Append(_g && _j && left == 0 && !rest ? 1 : 0).Append('|');
@@ -458,8 +459,7 @@ sb.Append(first ? "" : ",").Append(c).Append('*').Append(n); first = false; _C.R
 if (Deep(b) > 0) sb.Append(';').Append(Deep(b));
 }
 sb.Append('|');
-for (int i = 0, n = 0; i < _o.Count && n < 512 && WorkBudget; i++)
-if (_o[i] != _f && LayerPending(_o[i]) && _a[_o[i]].S != St.Wrong) { if (n++ > 0) sb.Append(';'); LayerRecipe(sb, _a[_o[i]]); }
+sb.Append(stockForecast);
 string t = sb.ToString();
 if (t == _ab && _e - _O < 1) return;
 _ab = t; _O = _e;
@@ -515,7 +515,6 @@ bool marksChanged = false;
 if (state == St.Missing || state == St.Wrong) marksChanged = layerVerified.Remove(i);
 if (state == St.There)
 {
-// Existing and incidentally placed armour is accepted. No inspection flights.
 if (!_k.Contains(i)) marksChanged |= layerVerified.Add(i);
 }
 if (state == St.Done) marksChanged |= _k.Remove(i);
@@ -529,7 +528,6 @@ if (state != St.Missing && state != St.Wrong) totalThere++;
 if (state == St.Unfinished) totalUnfinished++;
 if (state == St.Wrong) totalWrong++;
 }
-
 bool Way(int i, out Vector3I cell, out Vector3I dir) { return Way(i, 2, false, out cell, out dir) || Way(i, 1, false, out cell, out dir) || Way(i, 0, false, out cell, out dir) || Way(i, 2, true, out cell, out dir) || Way(i, 0, true, out cell, out dir); }
 bool Way(int i, int calm, bool hole, out Vector3I cell, out Vector3I dir)
 {
@@ -584,7 +582,6 @@ Vector3I f = Dirs[d], r = Dirs[(d + 2) % 6], u = Dirs[(d + 4) % 6], lo = _c.Min 
 if (virtualBlock >= 0) { lo = Vector3I.Min(lo, _a[virtualBlock].Min - 1); hi = Vector3I.Max(hi, _a[virtualBlock].Max + 1); }
 if (hole) { c += f; if (SiteCubeExists(c)) return false; }
 int axis = d / 2;
-// Start outside the real bounds may still point INTO the structure.
 for (c += f; d % 2 == 0 ? c[axis] <= hi[axis] : c[axis] >= lo[axis]; c += f)
 {
 if (!WorkBudget) { accessBudgetYield = true; return false; }
@@ -596,7 +593,7 @@ return true;
 string Name(Block b) { return b.K.Sub.Length > 0 ? b.K.Sub : b.K.Type; }
 void Show()
 {
-var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.2.2 / LISTA WBUDOWANA" : "STACJA 1.2.2 / CUSTOM DATA");
+var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.3 / LISTA WBUDOWANA" : "STACJA 1.3 / CUSTOM DATA");
 if (_q.Length > 0) sb.Append(": ").Append(_q);
 sb.Append('\n');
 if (_h.Length > 0) sb.Append(_h);
@@ -650,8 +647,6 @@ Vector2 m = s.MeasureStringInPixels(sb, "Debug", 1), v = s.SurfaceSize * 0.94f;
 s.FontSize = Math.Max(0.3f, Math.Min(2, Math.Min(v.X / Math.Max(1, m.X), v.Y / Math.Max(1, m.Y))));
 s.WriteText(sb);
 }
-
-// Stala kolejnosc warstw w osiach blueprintu, niezalezna od przypadkowego urobku spawarki.
 int layerAxis, layerSign, layerIndex = int.MaxValue, layerJob = -1;
 Vector3I layerLo = new Vector3I(int.MaxValue), layerHi = new Vector3I(int.MinValue);
 bool layerSupport;
@@ -714,26 +709,22 @@ void LayerReport(int id, int what)
 if (id >= 0 && id < _a.Count && (id == layerJob || id == _f) && what == 2)
 {
 SetState(id, Look(_a[id]));
-// Non-terminal block integrity is not exposed by the PB API. Keep the welder's
-// completion receipt, but never let it override a visibly unfinished terminal block.
 if (_a[id].S == St.There || _a[id].S == St.Done) { layerVerified.Add(id); _k.Remove(id); }
 }
 if (id == layerJob && (what == 2 || what == 3))
 {
 layerJob = -1; _p = -1; layerSupport = false;
 accessCandidate = -1;
-// Rebuild the queue: it may still contain the just-completed armour block.
 sortAt = -1; _b = -1;
 }
 }
 string LayerStorage()
 {
-return "|L2," + layerAxis + "," + layerSign + "," + layerJob + "|" + string.Join(",", layerVerified) + "|" + layerLayout;
+return "|L2," + layerAxis + "," + layerSign + "," + layerJob + "|" + string.Join(",", layerVerified) + "|" + layerLayout + "|C0";
 }
 void LayerLoad(string[] fields)
 {
-// L1 queued every unknown existing armour block. Do not import that inspection
-// backlog; visible unfinished terminal blocks are rediscovered from integrity.
+if(fields.Length<8||fields[7]!="C0")_l.Clear();
 bool current = fields.Length >= 5 && fields[4].StartsWith("L2,");
 if (!current) { _k.Clear(); layerJob = -1; }
 if (fields.Length < 5) return;
@@ -761,6 +752,7 @@ bool changed = layerJob != id;
 layerJob = _p = id; _X = cell; _L = dir; _v = 0; _z = ""; _b = -1;
 layerSupport = support; layerNoJob = false; layerNote = LayerJobNote();
 if (changed) Save();
+StockFinish(true);
 }
 string LayerJobNote()
 {
@@ -801,8 +793,7 @@ void AccessStep()
 {
 int id = accessCandidate; var b = _a[id];
 SetState(id, Look(b));
-if (!LayerPending(id) || b.S == St.Wrong) { accessCandidate = -1; _b = -1; return; }
-// Only a NEW block can close another corridor. A partial block already occupies it.
+if (!LayerPending(id) || b.S == St.Wrong || !StockEligible(id)) { accessCandidate = -1; _b = -1; return; }
 if (b.S == St.Missing)
 {
 for (int rows = 0, rays = 0; rows < ListRowsPerRun && rays < 4 && WorkBudget && accessAt < _a.Count; rows++, accessAt++)
@@ -819,8 +810,7 @@ try { after = Way(other, out testCell, out testDir); }
 finally { virtualBlock = -1; }
 if (accessBudgetYield) return;
 if (after) continue;
-// Building id would seal the last presently usable approach to other.
-if (!accessChain.Contains(other) && (t.S != St.Missing || t.Start || Hangs(t)))
+if (StockEligible(other) && !accessChain.Contains(other) && (t.S != St.Missing || t.Start || Hangs(t)))
 { AccessBegin(other, cell, dir, true); layerNote = "NAJPIERW WNETRZE / POTEM OBUDOWA"; return; }
 accessCandidate = -1; _w++; _M = "kolizja kolejnosci: " + Name(b) + " / " + Name(t);
 layerNote = "NIE ZAMYKAM DOJSCIA DO WNETRZA";
@@ -828,7 +818,6 @@ return;
 }
 if (accessAt < _a.Count) return;
 }
-// Refresh after a multi-tick check: incidental welding may have completed it.
 SetState(id, Look(b)); accessCandidate = -1;
 if (LayerPending(id) && b.S != St.Wrong) LayerAssign(id, accessCell, accessDir, accessSupport);
 else _b = -1;
@@ -840,13 +829,12 @@ supportSeen[id] = true; supportQueue.Enqueue(id);
 }
 bool LayerSupportStep()
 {
-// Only a connection dependency may precede the current layer, never a partial neighbour's priority.
 for (int n = 0; n < ListRowsPerRun && WorkBudget && supportQueue.Count > 0; n++)
 {
 int id = supportQueue.Peek(); var b = _a[id];
 if (b.S != St.Missing) { supportQueue.Dequeue(); continue; }
 Vector3I cell, dir;
-if (b.Start || Hangs(b))
+if (StockEligible(id) && (b.Start || Hangs(b)))
 {
 accessBudgetYield = false;
 bool found = Way(id, out cell, out dir);
@@ -862,12 +850,10 @@ return false;
 }
 bool LayerFallbackStep()
 {
-// Exhaust the oldest layer first, then try attached jobs in layer order.
-// Deferred blocks stay pending, in the materials plan and in the completion count.
 for (int n = 0; n < ListRowsPerRun && WorkBudget && layerFallbackAt < _o.Count; n++)
 {
 int id = _o[layerFallbackAt]; var b = _a[id];
-if (LayerOf(id) <= layerIndex || !LayerPending(id) || b.S == St.Wrong)
+if (LayerOf(id) <= layerIndex || !StockEligible(id) || !LayerPending(id) || b.S == St.Wrong)
 { layerFallbackAt++; continue; }
 SetState(id, Look(b));
 if (!LayerPending(id) || b.S == St.Wrong || b.S == St.Missing && !b.Start && !Hangs(b))
@@ -877,7 +863,6 @@ bool found = Way(id, out cell, out dir);
 if (accessBudgetYield) return true;
 layerFallbackAt++;
 if (found) { LayerChoose(id, cell, dir, false); return true; }
-// At most one complete route search per run; other candidates are tried next run.
 return true;
 }
 if (layerFallbackAt < _o.Count) { layerNote = "SZUKAM NASTEPNEGO DOSTEPNEGO BLOKU"; return true; }
@@ -898,7 +883,6 @@ SetState(layerJob, Look(_a[layerJob]));
 if (LayerPending(layerJob) && _a[layerJob].S != St.Wrong &&
 (_a[layerJob].S != St.Missing || _a[layerJob].Start || Hangs(_a[layerJob])))
 {
-// Preserve the approach in flight and across refills; failed-face reports explicitly release it.
 if (_p == layerJob) { _v = 0; _b = -1; layerNote = LayerJobNote(); return; }
 accessBudgetYield = false;
 bool found = Way(layerJob, out cell, out dir);
@@ -911,7 +895,7 @@ if (_J < _n.Count)
 {
 int i = _n[_J];
 SetState(i, Look(_a[i]));
-if (!LayerPending(i) || LayerOf(i) != layerIndex || _a[i].S == St.Wrong) { _J++; return; }
+if (!StockEligible(i) || !LayerPending(i) || LayerOf(i) != layerIndex || _a[i].S == St.Wrong) { _J++; return; }
 accessBudgetYield = false;
 bool found = Way(i, out cell, out dir);
 if (accessBudgetYield) return;
@@ -923,11 +907,9 @@ return;
 if (_n.Count == 0 && layerIndex != int.MaxValue && LayerSupportStep()) return;
 if (layerIndex != int.MaxValue && LayerFallbackStep()) return;
 _p = -1; _v = _w; _z = _M; _b = -1;
-layerNoJob = true;
+layerNoJob = true; StockFinish(false);
 layerNote = layerIndex == int.MaxValue ? "" : "BRAK DOSTEPNEGO ZADANIA / BRAKUJACE BLOKI NADAL W KOLEJCE";
 }
-
-// Lista MAS: liczby bazowe 36, delty pozycji, polaczenia w obie strony odtwarzane przy wczytaniu.
 const string EmbeddedBlueprint = @"WDL3|MAS_MobileBase v_1_0|Large|2319
 C|InteriorPlate,Construction,SmallTube,Motor,SteelPlate,LargeTube,MetalGrid,Display,Computer,Thrust,Superconductor,PowerCell,Reactor,Girder,BulletproofGlass,GravityGenerator,Detector,Medical,RadioCommunication
 T|Conveyor/LargeBlockConveyor|0*10,1*20,2*20,3*6,1*10,0*10|3
@@ -3297,3 +3279,85 @@ B|s;1,,7;;1,,;8;
 B|18;4,,-8;;;w;
 B|18;-4,,;;;w;
 E|2319";
+string stockForecast = "";
+StringBuilder stockForecastNext = new StringBuilder();
+int[] stockForecastJobs;
+int stockForecastAt, stockForecastJob = -2;
+double stockForecastTime = -99;
+bool stockForecastReady;
+void StockForecastTick()
+{
+if(stockForecastJobs == null) {
+if(stockForecastReady && stockForecastJob == _f && _e-stockForecastTime < 3) return;
+stockForecastJobs = _o.ToArray(); stockForecastAt = 0; stockForecastJob = _f;
+stockForecastNext.Clear();
+}
+while(stockForecastAt < stockForecastJobs.Length && stockForecastNext.Length < 50000 && WorkBudget) {
+int id = stockForecastJobs[stockForecastAt++];
+if(id == stockForecastJob || !LayerPending(id) || _a[id].S == St.Wrong) continue;
+if(stockForecastNext.Length > 0) stockForecastNext.Append(';');
+LayerRecipe(stockForecastNext,_a[id]);
+}
+if(stockForecastAt < stockForecastJobs.Length && stockForecastNext.Length < 50000) return;
+stockForecast = stockForecastNext.ToString(); stockForecastReady = true;
+stockForecastJobs = null; stockForecastTime = _e;
+}
+IMyBroadcastListener supplyRequests;
+long stockDrone, stockBoot;
+int stockSequence, stockOriginal=-1, stockResult=-1, stockAssigned=-1;
+double stockSeen=-99;
+bool stockSearch;
+readonly Dictionary<string,int> stockHave=new Dictionary<string,int>();
+void StockReply()
+{
+if(stockDrone>0) IGC.SendBroadcastMessage(Channel+".cargo.reply",new MyTuple<long,long,int,int,int>(stockDrone,stockBoot,stockSequence,stockResult,stockAssigned));
+}
+void StockListen()
+{
+if(supplyRequests==null)supplyRequests=IGC.RegisterBroadcastListener(Channel+".cargo");
+for(int n=0;n<16 && supplyRequests.HasPendingMessage;n++) {
+var m=supplyRequests.AcceptMessage();
+if(!(m.Data is MyTuple<long,long,int,int,string>))continue;
+var d=(MyTuple<long,long,int,int,string>)m.Data;
+if(d.Item1!=Me.EntityId || d.Item4<0 || d.Item4>=_a.Count || d.Item5==null || d.Item5.Length>8000)continue;
+if(stockDrone!=0 && stockDrone!=m.Source && _e-stockSeen<10)continue;
+if(stockDrone==m.Source && stockBoot==d.Item2 && stockSequence==d.Item3) { stockSeen=_e; StockReply(); continue; }
+if(stockDrone==m.Source && stockBoot==d.Item2 && d.Item3<stockSequence)continue;
+if(Busy || _f!=d.Item4 && layerJob!=d.Item4)continue;
+var fields=d.Item5.Split(';'); if(fields.Length!=2 || fields[0]!="1")continue;
+var parsed=new Dictionary<string,int>(); bool valid=true;
+foreach(var row in fields[1].Split(',')) {
+if(row.Length==0)continue; var p=row.Split('*'); int count;
+if(p.Length!=2 || p[0].Length>80 || !int.TryParse(p[1],out count) || count<0 || parsed.ContainsKey(p[0])) {valid=false;break;}
+parsed[p[0]]=count;
+}
+if(!valid)continue;
+stockDrone=m.Source; stockBoot=d.Item2; stockSequence=d.Item3; stockSeen=_e;
+stockOriginal=d.Item4; stockResult=-1; stockAssigned=-1; stockSearch=true;
+stockHave.Clear(); foreach(var p in parsed)stockHave[p.Key]=p.Value;
+layerJob=_p=_f=-1; accessCandidate=-1; sortAt=-1; _b=-1;
+StockReply();
+}
+if(stockSearch && _e-stockSeen>15) StockFinish(false,true);
+}
+bool StockEligible(int id)
+{
+if(!stockSearch)return true;
+if(id==stockOriginal)return false;
+var sb=new StringBuilder(); LayerRecipe(sb,_a[id]);
+var need=new Dictionary<string,int>();
+foreach(var row in sb.ToString().Split(',')) {
+var p=row.Split('*'); int count,n;
+if(p.Length!=2 || !int.TryParse(p[1],out count))continue;
+need.TryGetValue(p[0],out n); need[p[0]]=n+count;
+}
+foreach(var p in need) {int n;stockHave.TryGetValue(p.Key,out n);if(n<p.Value)return false;}
+return need.Count>0;
+}
+void StockFinish(bool found,bool expired=false)
+{
+if(!stockSearch)return;
+stockSearch=false; stockResult=expired?-2:found?1:0; stockAssigned=found?layerJob:stockOriginal;
+if(!found && LayerPending(stockOriginal)) { layerJob=stockOriginal; _p=-1; _b=-1; }
+StockReply();
+}
