@@ -1,4 +1,4 @@
-// SEAI STACJA DRUKOWANIA 1.2.1 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
+// SEAI STACJA DRUKOWANIA 1.2.2 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
 // Cala lista jest w tym kodzie. Wklej calosc do EDIT; Custom Data nie wymaga zmiany.
 // Projektor: blueprint Workshop 3619923340. Argument reset: zapomnij zgloszenia blokow. Start/stop na PB SPAWARKI.
 // ------- CONFIG -------
@@ -105,7 +105,7 @@ if (_e - _ac >= 1 || _h != _ad || !string.IsNullOrWhiteSpace(argument)) { _ac = 
 if (layerSavePending) Save();
 Echo(_ae);
 Echo("\nCzas " + Runtime.LastRunTimeMs.ToString("0.00") + " ms, instr. " + Runtime.CurrentInstructionCount);
-Runtime.UpdateFrequency = placeAt < 0 && _e - _A > 90 && (_g || _h.Length > 0) ? UpdateFrequency.Update100 : UpdateFrequency.Update10;
+Runtime.UpdateFrequency = placeAt < 0 && _e - _A > 90 && (_h.Length > 0 || _g && totalThere == _a.Count && totalUnfinished == 0 && _k.Count == 0) ? UpdateFrequency.Update100 : UpdateFrequency.Update10;
 }
 double _ac = -99;
 string _ae = "", _ad = "";
@@ -433,7 +433,7 @@ if (!Busy && !LayerPending(_f)) { if (layerJob == _f) { layerJob = -1; Save(); }
 var sb = new StringBuilder("W1|");
 int left = _a.Count - totalThere; bool rest = totalUnfinished > 0 || _k.Count > 0;
 sb.Append(left).Append('|').Append(_a.Count).Append('|').Append(_g && _j && left == 0 && !rest ? 1 : 0).Append('|');
-sb.Append(_m > 2 ? "lista nie pasuje do projektora" : !_g || !_j && !_I ? "stacja sprawdza bloki" : _v > 0 ? "do zespawania recznie: " + _z : "").Append('|');
+sb.Append(_m > 2 ? "lista nie pasuje do projektora" : !_g || !_j && !_I ? "stacja sprawdza bloki" : _f >= 0 ? "" : layerNoJob ? "brak dostepnego podejscia: " + _z : "planuje kolejne zlecenie").Append('|');
 Vector3I lo = _c.Min, hi = _c.Max;
 Put(sb, lo).Append(','); Put(sb, hi).Append('|');
 Put(sb, Vector3I.Min(lo, _S)).Append(','); Put(sb, Vector3I.Max(hi, _T)).Append('|');
@@ -480,7 +480,7 @@ bool Sort()
 if (sortAt < 0)
 {
 nextWork.Clear(); nextMaterials.Clear(); sortedWork.Clear(); sortedMissing.Clear();
-LayerDirection(); layerIndex = int.MaxValue; layerSupport = false; layerNote = "";
+LayerDirection(); layerIndex = int.MaxValue; layerSupport = layerNoJob = false; layerFallbackAt = 0; layerNote = "";
 supportQueue.Clear(); Array.Clear(supportSeen, 0, supportSeen.Length);
 _J = _w = _K = sortCopy = 0; _M = ""; sortAt = 0; sortDirty = false;
 }
@@ -596,7 +596,7 @@ return true;
 string Name(Block b) { return b.K.Sub.Length > 0 ? b.K.Sub : b.K.Type; }
 void Show()
 {
-var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA / LISTA WBUDOWANA" : "STACJA / CUSTOM DATA");
+var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.2.2 / LISTA WBUDOWANA" : "STACJA 1.2.2 / CUSTOM DATA");
 if (_q.Length > 0) sb.Append(": ").Append(_q);
 sb.Append('\n');
 if (_h.Length > 0) sb.Append(_h);
@@ -655,6 +655,8 @@ s.WriteText(sb);
 int layerAxis, layerSign, layerIndex = int.MaxValue, layerJob = -1;
 Vector3I layerLo = new Vector3I(int.MaxValue), layerHi = new Vector3I(int.MinValue);
 bool layerSupport;
+int layerFallbackAt;
+bool layerNoJob;
 string layerNote = "";
 readonly Queue<int> supportQueue = new Queue<int>();
 bool[] supportSeen;
@@ -705,7 +707,7 @@ void LayerReset()
 layerJob = -1; layerSign = BuildLayerDirection == 0 ? 0 : BuildLayerDirection > 0 ? 1 : -1;
 layerVerified.Clear();
 accessCandidate = virtualBlock = -1; accessChain.Clear();
-layerNote = ""; layerSupport = false; sortAt = -1; _b = -1; _p = _f = _Z = -1;
+layerNote = ""; layerSupport = layerNoJob = false; layerFallbackAt = 0; sortAt = -1; _b = -1; _p = _f = _Z = -1;
 }
 void LayerReport(int id, int what)
 {
@@ -757,8 +759,20 @@ void LayerAssign(int id, Vector3I cell, Vector3I dir, bool support)
 {
 bool changed = layerJob != id;
 layerJob = _p = id; _X = cell; _L = dir; _v = 0; _z = ""; _b = -1;
-layerSupport = support; layerNote = support ? "PODPORA DO WARSTWY" : "";
+layerSupport = support; layerNoJob = false; layerNote = LayerJobNote();
 if (changed) Save();
+}
+string LayerJobNote()
+{
+if (layerJob >= 0 && LayerOf(layerJob) > layerIndex)
+return "PRACA W WARSTWIE " + (LayerOf(layerJob) + 1) + " / WCZESNIEJSZE NADAL W KOLEJCE";
+return layerSupport ? "PODPORA / DOJSCIE DO WNETRZA" : "";
+}
+string LayerBlockDetail(int id)
+{
+var b = _a[id];
+int failed = 0; for (int d = 0; d < 6; d++) if (_l.Contains(id * 6 + d)) failed++;
+return "#" + id + " " + Name(b) + " " + b.S + " @ " + b.Pos + (failed > 0 ? " / odrzucone strony " + failed + "/6" : " / korytarz zajety");
 }
 void LayerChoose(int id, Vector3I cell, Vector3I dir, bool support)
 {
@@ -829,15 +843,44 @@ bool LayerSupportStep()
 // Only a connection dependency may precede the current layer, never a partial neighbour's priority.
 for (int n = 0; n < ListRowsPerRun && WorkBudget && supportQueue.Count > 0; n++)
 {
-int id = supportQueue.Dequeue(); var b = _a[id];
-if (b.S != St.Missing) continue;
+int id = supportQueue.Peek(); var b = _a[id];
+if (b.S != St.Missing) { supportQueue.Dequeue(); continue; }
 Vector3I cell, dir;
-if ((b.Start || Hangs(b)) && Way(id, out cell, out dir))
-{ LayerChoose(id, cell, dir, true); return true; }
+if (b.Start || Hangs(b))
+{
+accessBudgetYield = false;
+bool found = Way(id, out cell, out dir);
+if (accessBudgetYield) return true;
+if (found) { supportQueue.Dequeue(); LayerChoose(id, cell, dir, true); return true; }
+}
+supportQueue.Dequeue();
 for (int j = 0; j < b.Near.Length; j++)
 if (_a[b.Near[j]].S == St.Missing) SupportSeed(b.Near[j]);
 }
 if (supportQueue.Count > 0) { layerNote = "SZUKAM PODPORY DO WARSTWY"; return true; }
+return false;
+}
+bool LayerFallbackStep()
+{
+// Exhaust the oldest layer first, then try attached jobs in layer order.
+// Deferred blocks stay pending, in the materials plan and in the completion count.
+for (int n = 0; n < ListRowsPerRun && WorkBudget && layerFallbackAt < _o.Count; n++)
+{
+int id = _o[layerFallbackAt]; var b = _a[id];
+if (LayerOf(id) <= layerIndex || !LayerPending(id) || b.S == St.Wrong)
+{ layerFallbackAt++; continue; }
+SetState(id, Look(b));
+if (!LayerPending(id) || b.S == St.Wrong || b.S == St.Missing && !b.Start && !Hangs(b))
+{ layerFallbackAt++; continue; }
+Vector3I cell, dir; accessBudgetYield = false;
+bool found = Way(id, out cell, out dir);
+if (accessBudgetYield) return true;
+layerFallbackAt++;
+if (found) { LayerChoose(id, cell, dir, false); return true; }
+// At most one complete route search per run; other candidates are tried next run.
+return true;
+}
+if (layerFallbackAt < _o.Count) { layerNote = "SZUKAM NASTEPNEGO DOSTEPNEGO BLOKU"; return true; }
 return false;
 }
 double Rank(int i)
@@ -846,6 +889,7 @@ return (double)LayerOf(i) * (_a.Count + 1) + i;
 }
 void Pick()
 {
+if (!WorkBudget) return;
 if (accessCandidate >= 0) { AccessStep(); return; }
 Vector3I cell, dir;
 if (layerJob >= 0)
@@ -855,23 +899,32 @@ if (LayerPending(layerJob) && _a[layerJob].S != St.Wrong &&
 (_a[layerJob].S != St.Missing || _a[layerJob].Start || Hangs(_a[layerJob])))
 {
 // Preserve the approach in flight and across refills; failed-face reports explicitly release it.
-if (_p == layerJob) { _v = 0; _b = -1; layerNote = layerSupport ? "PODPORA / DOJSCIE DO WNETRZA" : ""; return; }
-if (Way(layerJob, out cell, out dir)) { LayerChoose(layerJob, cell, dir, LayerOf(layerJob) != layerIndex); return; }
+if (_p == layerJob) { _v = 0; _b = -1; layerNote = LayerJobNote(); return; }
+accessBudgetYield = false;
+bool found = Way(layerJob, out cell, out dir);
+if (accessBudgetYield) return;
+if (found) { LayerChoose(layerJob, cell, dir, LayerOf(layerJob) != layerIndex); return; }
 }
 layerJob = _p = -1; Save();
 }
 if (_J < _n.Count)
 {
-int i = _n[_J++];
+int i = _n[_J];
 SetState(i, Look(_a[i]));
-if (!LayerPending(i) || LayerOf(i) != layerIndex || _a[i].S == St.Wrong) return;
-if (Way(i, out cell, out dir)) { LayerChoose(i, cell, dir, false); return; }
-_w++; if (_w < 4) _M += (_w > 1 ? ", " : "") + Name(_a[i]);
+if (!LayerPending(i) || LayerOf(i) != layerIndex || _a[i].S == St.Wrong) { _J++; return; }
+accessBudgetYield = false;
+bool found = Way(i, out cell, out dir);
+if (accessBudgetYield) return;
+_J++;
+if (found) { LayerChoose(i, cell, dir, false); return; }
+_w++; if (_w < 4) _M += (_w > 1 ? "; " : "") + LayerBlockDetail(i);
 return;
 }
 if (_n.Count == 0 && layerIndex != int.MaxValue && LayerSupportStep()) return;
+if (layerIndex != int.MaxValue && LayerFallbackStep()) return;
 _p = -1; _v = _w; _z = _M; _b = -1;
-layerNote = layerIndex == int.MaxValue ? "" : _w > 0 ? "WARSTWA CZEKA: BRAK DOJSCIA" : "WARSTWA CZEKA: POLACZENIE / INNY BLOK";
+layerNoJob = true;
+layerNote = layerIndex == int.MaxValue ? "" : "BRAK DOSTEPNEGO ZADANIA / BRAKUJACE BLOKI NADAL W KOLEJCE";
 }
 
 // Lista MAS: liczby bazowe 36, delty pozycji, polaczenia w obie strony odtwarzane przy wczytaniu.
