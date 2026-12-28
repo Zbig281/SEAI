@@ -1,4 +1,4 @@
-// SEAI STACJA DRUKOWANIA 1.3.1 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
+// SEAI STACJA DRUKOWANIA 1.3.2 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
 // Cala lista jest w tym kodzie. Wklej calosc do EDIT; Custom Data nie wymaga zmiany.
 // Projektor: blueprint Workshop 3619923340. Argument reset: zapomnij zgloszenia blokow. Start/stop na PB SPAWARKI.
 // ------- CONFIG -------
@@ -598,7 +598,7 @@ return true;
 string Name(Block b) { return b.K.Sub.Length > 0 ? b.K.Sub : b.K.Type; }
 void Show()
 {
-var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.3.1 / LISTA WBUDOWANA" : "STACJA 1.3.1 / CUSTOM DATA");
+var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.3.2 / LISTA WBUDOWANA" : "STACJA 1.3.2 / CUSTOM DATA");
 if (_q.Length > 0) sb.Append(": ").Append(_q);
 sb.Append('\n');
 if (_h.Length > 0) sb.Append(_h);
@@ -775,7 +775,6 @@ bool changed = layerJob != id;
 layerJob = _p = id; _X = cell; _L = dir; _v = 0; _z = ""; _b = -1;
 layerSupport = support; layerNoJob = false; layerNote = LayerJobNote();
 if (changed) Save();
-StockFinish(true);
 }
 string LayerJobNote()
 {
@@ -816,7 +815,7 @@ void AccessStep()
 {
 int id = accessCandidate; var b = _a[id];
 SetState(id, Look(b));
-if (!LayerPending(id) || b.S == St.Wrong || !StockEligible(id)) { accessCandidate = -1; _b = -1; return; }
+if (!LayerPending(id) || b.S == St.Wrong) { accessCandidate = -1; _b = -1; return; }
 if (b.S == St.Missing)
 {
 for (int rows = 0, rays = 0; rows < ListRowsPerRun && rays < 4 && WorkBudget && accessAt < _a.Count; rows++, accessAt++)
@@ -833,7 +832,7 @@ try { after = Way(other, out testCell, out testDir); }
 finally { virtualBlock = -1; }
 if (accessBudgetYield) return;
 if (after) continue;
-if (StockEligible(other) && !accessChain.Contains(other) && (t.S != St.Missing || t.Start || Hangs(t)))
+if (!accessChain.Contains(other) && (t.S != St.Missing || t.Start || Hangs(t)))
 { AccessBegin(other, cell, dir, true); layerNote = "NAJPIERW WNETRZE / POTEM OBUDOWA"; return; }
 accessCandidate = -1; _w++; _M = "kolizja kolejnosci: " + Name(b) + " / " + Name(t);
 layerNote = "NIE ZAMYKAM DOJSCIA DO WNETRZA";
@@ -863,7 +862,7 @@ for (int n = 0; n < ListRowsPerRun && WorkBudget && supportQueue.Count > 0; n++)
 int id = supportQueue.Peek(); var b = _a[id];
 if (b.S != St.Missing) { supportQueue.Dequeue(); continue; }
 Vector3I cell, dir;
-if (StockEligible(id) && (b.Start || Hangs(b)))
+if (b.Start || Hangs(b))
 {
 accessBudgetYield = false;
 bool found = Way(id, out cell, out dir);
@@ -882,7 +881,7 @@ bool LayerFallbackStep()
 for (int n = 0; n < ListRowsPerRun && WorkBudget && layerFallbackAt < _o.Count; n++)
 {
 int id = _o[layerFallbackAt]; var b = _a[id];
-if (LayerOf(id) <= layerIndex || !StockEligible(id) || !LayerPending(id) || b.S == St.Wrong)
+if (LayerOf(id) <= layerIndex || !LayerPending(id) || b.S == St.Wrong)
 { layerFallbackAt++; continue; }
 SetState(id, Look(b));
 if (!LayerPending(id) || b.S == St.Wrong || b.S == St.Missing && !b.Start && !Hangs(b))
@@ -924,7 +923,7 @@ if (_J < _n.Count)
 {
 int i = _n[_J];
 SetState(i, Look(_a[i]));
-if (!StockEligible(i) || !LayerPending(i) || LayerOf(i) != layerIndex || _a[i].S == St.Wrong) { _J++; return; }
+if (!LayerPending(i) || LayerOf(i) != layerIndex || _a[i].S == St.Wrong) { _J++; return; }
 accessBudgetYield = false;
 bool found = Way(i, out cell, out dir);
 if (accessBudgetYield) return;
@@ -936,7 +935,7 @@ return;
 if (_n.Count == 0 && layerIndex != int.MaxValue && LayerSupportStep()) return;
 if (layerIndex != int.MaxValue && LayerFallbackStep()) return;
 _p = -1; _v = _w; _z = _M; _b = -1;
-layerNoJob = true; StockFinish(false);
+layerNoJob = true;
 layerNote = layerIndex == int.MaxValue ? "" : "BRAK DOSTEPNEGO ZADANIA / BRAKUJACE BLOKI NADAL W KOLEJCE";
 }
 const string EmbeddedBlueprint = @"WDL3|MAS_MobileBase v_1_0|Large|2319
@@ -3332,15 +3331,6 @@ stockForecast = stockForecastNext.ToString(); stockForecastReady = true;
 stockForecastJobs = null; stockForecastTime = _e;
 }
 IMyBroadcastListener supplyRequests;
-long stockDrone, stockBoot;
-int stockSequence, stockOriginal=-1, stockResult=-1, stockAssigned=-1;
-double stockSeen=-99;
-bool stockSearch;
-readonly Dictionary<string,int> stockHave=new Dictionary<string,int>();
-void StockReply()
-{
-if(stockDrone>0) IGC.SendBroadcastMessage(Channel+".cargo.reply",new MyTuple<long,long,int,int,int>(stockDrone,stockBoot,stockSequence,stockResult,stockAssigned));
-}
 void StockListen()
 {
 if(supplyRequests==null)supplyRequests=IGC.RegisterBroadcastListener(Channel+".cargo");
@@ -3348,45 +3338,8 @@ for(int n=0;n<16 && supplyRequests.HasPendingMessage;n++) {
 var m=supplyRequests.AcceptMessage();
 if(!(m.Data is MyTuple<long,long,int,int,string>))continue;
 var d=(MyTuple<long,long,int,int,string>)m.Data;
-if(d.Item1!=Me.EntityId || d.Item4<0 || d.Item4>=_a.Count || d.Item5==null || d.Item5.Length>8000)continue;
-if(stockDrone!=0 && stockDrone!=m.Source && _e-stockSeen<10)continue;
-if(stockDrone==m.Source && stockBoot==d.Item2 && stockSequence==d.Item3) { stockSeen=_e; StockReply(); continue; }
-if(stockDrone==m.Source && stockBoot==d.Item2 && d.Item3<stockSequence)continue;
-if(Busy || _f!=d.Item4 && layerJob!=d.Item4)continue;
-var fields=d.Item5.Split(';'); if(fields.Length!=2 || fields[0]!="1")continue;
-var parsed=new Dictionary<string,int>(); bool valid=true;
-foreach(var row in fields[1].Split(',')) {
-if(row.Length==0)continue; var p=row.Split('*'); int count;
-if(p.Length!=2 || p[0].Length>80 || !int.TryParse(p[1],out count) || count<0 || parsed.ContainsKey(p[0])) {valid=false;break;}
-parsed[p[0]]=count;
+if(d.Item1!=Me.EntityId || d.Item4<0 || d.Item4>=_a.Count ||
+d.Item4!=_f && d.Item4!=layerJob || d.Item5==null || !d.Item5.StartsWith("1;"))continue;
+IGC.SendBroadcastMessage(Channel+".cargo.reply",new MyTuple<long,long,int,int,int>(m.Source,d.Item2,d.Item3,0,d.Item4));
 }
-if(!valid)continue;
-stockDrone=m.Source; stockBoot=d.Item2; stockSequence=d.Item3; stockSeen=_e;
-stockOriginal=d.Item4; stockResult=-1; stockAssigned=-1; stockSearch=true;
-stockHave.Clear(); foreach(var p in parsed)stockHave[p.Key]=p.Value;
-layerJob=_p=_f=-1; accessCandidate=-1; sortAt=-1; _b=-1;
-StockReply();
-}
-if(stockSearch && _e-stockSeen>15) StockFinish(false,true);
-}
-bool StockEligible(int id)
-{
-if(!stockSearch)return true;
-if(id==stockOriginal)return false;
-var sb=new StringBuilder(); LayerRecipe(sb,_a[id]);
-var need=new Dictionary<string,int>();
-foreach(var row in sb.ToString().Split(',')) {
-var p=row.Split('*'); int count,n;
-if(p.Length!=2 || !int.TryParse(p[1],out count))continue;
-need.TryGetValue(p[0],out n); need[p[0]]=n+count;
-}
-foreach(var p in need) {int n;stockHave.TryGetValue(p.Key,out n);if(n<p.Value)return false;}
-return need.Count>0;
-}
-void StockFinish(bool found,bool expired=false)
-{
-if(!stockSearch)return;
-stockSearch=false; stockResult=expired?-2:found?1:0; stockAssigned=found?layerJob:stockOriginal;
-if(!found && LayerPending(stockOriginal)) { layerJob=stockOriginal; _p=-1; _b=-1; }
-StockReply();
 }

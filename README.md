@@ -1,6 +1,6 @@
 # SEAI — Space Engineers
 
-> **Aktualny zestaw: spawarka 1.8.4 + stacja projektora 1.3.1.** Poprawiono ponawianie zasłoniętego podejścia, dolot po krótkich odcinkach i ustawianie kamer. Sprawdzone offline; pełny cykl na serwerze pozostaje do potwierdzenia. Przyczyna wcześniejszego zniszczenia drona nie została ustalona.
+> **Aktualny zestaw: spawarka 1.8.6 + stacja projektora 1.3.2.** Kolejka budowy decyduje o materiałach; brak komponentów oznacza powrót po zapas. Przy zmianie strony: wycofanie do 50 m i zewnętrzna trasa wokół projektu. Kompilacja i testy offline przeszły; lot tej wersji w grze pozostaje do sprawdzenia.
 
 Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
 
@@ -12,8 +12,8 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.4: pełna partia komponentów, dobór zadań do cargo, poprawiony lot i odklinowanie. |
-| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3.1: przejście jednej komórki, zadania do materiałów drona, warstwy i wbudowany MAS 2319 bloków. |
+| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.6: uzupełnianie materiałów według kolejki, wycofanie 50 m i oblot projektu. |
+| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3.2: kolejka warstw niezależna od cargo, dostęp do bloków i wbudowany MAS 2319 bloków. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -47,42 +47,30 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 
 ## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
 
-**Spawarka 1.8.5 — bez omijania budowy (na polecenie użytkownika).** Usunięto planowanie objazdów, punkty narożne, ustawianie kamer dla trasy oraz wyjazd przed obrotem. Nie ma oczekiwania na skan podczas dolotu ani zastępczego omijania kuli projektu. Dron leci do punktu podejścia, ustawia kierunek pracy i przechodzi do spawania; powrót do matki nie używa objazdu budowy. Sam dolot nie sprawdza, czy odcinek przecina konstrukcję.
-
-Zachowano hamowanie według masy/ciągu, proste wycofanie wspólnie ograniczone do 30 m, odklinowanie po 10 s braku postępu, kamery/sensor w wycofaniu i odklinowaniu, sterowanie dokiem oraz ładunkiem. Stacja 1.3.1 nadal dobiera dostępne strony bloków. Stacja, matka, CONFIG i blueprint bez zmian.
-
-Kompilacja C#5 Source/Script i testy offline przeszły. Test dolotu obraca i przesuwa model na podstawie poleceń sterownika, sprawdza przejście do `In`, hamowanie oraz `stop`; nie jest testem kolizji ani fizyki serwera. Testy usuniętego objazdu zastąpiono testami lotu bezpośredniego.
-
-**Poprawka 1.8.3:** usunięto pętlę `POWROT / CZEKAM NA SKAN / w kierunku=0`. Po bocznej korekcie trasy lub przesunięciu punktu dron hamuje i ustawia działającą kamerę na aktualny kierunek ruchu. Podczas obrotu utrzymuje wybrane ustawienie, a po skanie kontynuuje do tego samego punktu. Obsługuje także kamerę zamontowaną poprzecznie do konektora. Nie zmienia zoomu, zasięgu kamer, konfiguracji ani projektu. Nowa regresja odtwarza błąd na 1.8.2; 16 modeli ze sztywno zamontowanymi kamerami i obrotem wynikającym z poleceń żyroskopów przechodzi na 1.8.3. Pełne testy offline: 118411 asercji i kompilacja C#5 Source/Script PASS. Nie jest to potwierdzenie fizyki serwera.
-
-**Poprawka 1.8.2:** kamera z wynikiem 6/9, gdzie pozostałe promienie zasłania wyłącznie własny kadłub, nie zatrzymuje już drona bez końca. Przy wolnym promieniu środkowym i co najmniej 5/9 wolnych próbek dopuszcza `WIDOK CZESCIOWY` z prędkością zadaną do 1 m/s i dalszym skanowaniem. Dotyczy objazdu, wycofania i odklinowania. Nie oznacza pełnej widoczności zasłoniętych miejsc. Trafienia w obce obiekty blokują ruch; brak zasięgu/naładowania nie jest wolnym skanem. Zasłonięty środek wywołuje próbę innego kierunku po 10 s. Projektor 1.3 pozostaje bez zmian. Kompilacja i regresja offline 118090 asercji PASS; fizyka serwera niezweryfikowana.
-
-**Poprawka 1.8.1:** usunięto pętlę `OMIJAM BUDOWE / 1/3 / 0.03 m`. Dron kończy przekroczenie płaszczyzny narożnika, hamuje przed zmianą odcinka i monitoruje także zastój przy bardzo małym zadanym ruchu. Nie trzeba resetować projektu; stacja 1.3 bez zmian. Test odtworzył brak reakcji starej wersji po 10 sekundach; 18 przebiegów Build/Home sprawdzono z wartościami faktycznie zapisanymi do atrap silników, a cała regresja dała 118018 asercji. To test offline, nie potwierdzenie fizyki serwera.
-
-Aktualny zestaw: **spawarka 1.8.5 + stacja projektora 1.3.1**. Przy aktualizacji z 1.8.4 podmień tylko PB spawarki; stacja 1.3.1 pozostaje.
+Aktualny zestaw: **spawarka 1.8.6 + stacja projektora 1.3.2**. Podmień oba kody, zachowując istniejącą projekcję i postęp.
 
 1. Na spawarce uruchom `stop`.
-2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.1](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.5](Spawarka_PB/Script.cs).
-4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, także poza portem. Nie używaj `reset` i nie przesuwaj istniejącej projekcji.
+2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.2](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
+3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.6](Spawarka_PB/Script.cs).
+4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, również poza portem. Nie używaj `reset` i nie przesuwaj projekcji.
 
-Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, zgodny z `DroneChannel` matki. `.cargo` i `.cargo.reply` wymagają obu nowych wersji. Jedna aktywna spawarka na projekcję.
+**Kolejka i materiały:** stacja nie szuka już innego bloku pasującego do resztek w cargo. Gdy dronowi zabraknie komponentów na przydzielony blok, wycofuje się i wraca je uzupełnić, zachowując zamiar kontynuowania budowy. Raportuje konkretne braki. Warstwy, podpory i dostęp do bloku nadal decydują o kolejności; brak materiałów nie zmienia zadania. Stacja odpowiada starszemu dronowi na zapytanie `.cargo` zgodą na uzupełnienie, bez przestawiania kolejki.
 
-**Ładunek:** cel 100% rzeczywistego `MaxVolume` największego własnego kontenera, z zaokrągleniem do całych komponentów i zakresem pozostałych prac. `MaxCargoKg=0` usuwa limit 10 t. Dron trzyma stały plan jednego załadunku, oddaje zbędne rzeczy z własnych inwentarzy do bazy i uzupełnia braki. Brak miejsca w bazie albo materiałów daje konkretny komunikat; `OrderParts=true` zleca brakujące komponenty istniejącym montowniom.
+**Załadunek:** cel 100% rzeczywistego `MaxVolume` największego własnego kontenera, z zaokrągleniem do całych komponentów i zakresem pozostałych prac. `MaxCargoKg=0` usuwa limit 10 t. Dron zachowuje plan jednego załadunku, oddaje zbędne rzeczy z własnych inwentarzy i pobiera części na aktualny blok oraz następne z kolejki. Brak materiałów lub miejsca w bazie ma osobny komunikat. `OrderParts=true` zleca brakujące komponenty istniejącym montowniom. Po pięciu kursach materiałowych bez zmiany postępu i ładunku czeka na zmianę w porcie.
 
-Przed powrotem po części stacja szuka dostępnej pracy pasującej do materiałów na dronie. Odpowiedź jest przypisana do PB, uruchomienia i numeru zapytania. Samo czekanie na plan lub sygnał nie wysyła do portu. Po pięciu kursach materiałowych bez zmiany postępu i ładunku czeka w porcie zamiast wykonywać szósty identyczny kurs. Nowe części lub postęp wznawiają pracę. Prognoza materiałów i plan załadunku powstają z kontrolą budżetu PB, bez publikacji urwanej listy.
+**Zmiana strony i powrót:** zwykłe cofnięcie po spawaniu sprawdza teraz kamerę/sensor. Przy zmianie strony lub powrocie po materiały etapy wycofania mają wspólny punkt początkowy i limit 50 m (cel 49,5 m z tolerancją hamowania). Potem dron korzysta z zapamiętanej trasy po zewnętrznych punktach obrysu całego projektu. Każdy odcinek omija ten obrys; na narożniku dron hamuje, a orientację spawania ustawia dopiero przy końcowym wejściu. Nie wykonuje dawnych odlotów przed każdym obrotem ani ciągłego ustawiania się za kamerą.
 
-**Przejście jednej komórki:** `Clear=0`, bez dodatkowych pustych komórek po bokach. Skan i obrys trasy używają rzeczywistych wymiarów kadłuba bez dodatkowego zapasu. Lokalny blueprint [S.Spawarka](https://steamcommunity.com/sharedfiles/filedetails/?id=3865275885) ma przekrój 2,5 × 2,5 m, długość 5,5 m, kamery przód/tył i sensor. Obrys LargeGrid z sensora nie jest traktowany jak pełna ściana; przejście mogą potwierdzić kamery. Trafienie poza końcem krótkiego manewru nie blokuje tego manewru.
+50 m dotyczy prostego wycofania, nie całej długości oblotu. Jeśli punkt po wycofaniu nadal leży wewnątrz obrysu rozległej projekcji, najpierw potrzebne jest potwierdzone kamerą/sensorem proste wyjście poza obrys. Punkt wejścia również musi leżeć na zewnątrz. Obrys trasy obejmuje wymiar drona podczas obrotu oraz 1 m na tolerancję punktu i hamowania. Nie zmienia to `Clear=0` stacji ani dostępu do pojedynczej komórki.
 
-**Lot:** `Cruise=0` i `CorridorSpeed=0` oznaczają brak stałego pułapu przelotu. Prędkość wynika z ciągu, masy i hamowania. Precyzyjne spawanie, dokowanie i odklinowanie mają osobne sterowanie. Przed zmianą kierunku przy narożniku kończy poprzedni odcinek. Wycofanie przygotowawcze ma wspólny limit 30 m; właściwy lot do bazy lub kolejnego bloku może być dłuższy.
+**Bloki po tej samej stronie:** jeżeli oba końce dolotu są przed tą samą zewnętrzną ścianą zbudowanej części, dron przechodzi krótkim odcinkiem do następnego bloku. Nie dodaje odlotu 50 m przy każdym sąsiednim spawie.
 
-**Odklinowanie:** po 10 s braku postępu przy żądanym ruchu. Powtórne utknięcie w tym samym rejonie nie jest samodzielnym powodem AWARII. Próba 1 m/s, dalszy wyjazd do 2 m/s; przy braku obserwowanej drogi ponawia skan. Zachowuje cel budowy lub powrotu. `stop` oddaje sterowanie, `dock` nakazuje powrót. Kamery swojego grida i raycast włącza automatycznie; zoom i limit zasięgu kamer pozostają bez zmian.
+Prędkość przelotu wynika z ciągu, masy i hamowania (`Cruise=0`, `CorridorSpeed=0`). Precyzyjne spawanie, dokowanie i odklinowanie mają osobne sterowanie. Odklinowanie reaguje po 10 s braku postępu. Kamery swojego grida i raycast włącza automatycznie; zoom i limit zasięgu pozostają bez zmian. Na zewnętrznej trasie brak bocznej kamery nie zatrzymuje lotu wyznaczonego z geometrii projektu; wykryte trafienie zatrzymuje ruch. Ten model nie jest pełną mapą innych statków i asteroid.
 
-Aktualizacja zachowuje postęp. Jednorazowo usuwa stare odrzucenia stron podejścia sprzed `Clear=0`, zachowując potwierdzenia ukończenia i rzeczywistą przerwaną pracę. Istniejący armor nie dostaje lotów kontrolnych po starcie/rekompilacji — jego ewentualne niedospawanie użytkownik sprawdza ręcznie. Moduły wymagają podpory; długi blok to jedno zadanie na kilku warstwach. Niedostępne bloki pozostają w planie, podczas gdy stacja wybiera inne dostępne prace.
+Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, zgodny z matką. Jedna aktywna spawarka na projekcję. Bateria: powrót przy 35%, wylot od 60%. W porcie ładuje baterie, zostawiając jedną w Auto. Budowa zakłada nieruchomą stację w kosmosie. Rekompilacja nie rozpoczyna lotu. Log: Custom Data drona, `=== DZIENNIK DRONA ===`.
 
-Bateria: powrót przy 35%, wylot do pracy od 60%. W porcie ładuje baterie, zostawiając jedną w Auto. Po ukończeniu wraca do matki. Budowa zakłada nieruchomą stację w kosmosie. Rekompilacja nie rozpoczyna lotu. Log: Custom Data drona, `=== DZIENNIK DRONA ===`.
+Aktualizacja zachowuje postęp i blueprint. Istniejący armor nie dostaje lotów kontrolnych po starcie/rekompilacji. Moduły wymagają podpory; długi blok jest jednym zadaniem zajmującym kilka warstw. Bloki bez dostępnego dojścia pozostają w planie.
 
-**Sprawdzenia:** C# 5 względem bibliotek gry, Source i Script bez ostrzeżeń; 118544 asercji offline, w tym zgłoszenie strony bloku 848, nowa ściana po przydziale, opóźnione wiadomości, dolot 180 m i obrót z wymiarami blueprintu 2,5 × 2,5 × 5,5 m. Kolejka wszystkich 2319 bloków MAS, mocowania/moduły, migracja, transfery komponentów w modelu czterech pojemności kontenera, dobór pracy do materiałów, komunikacja, wycofanie, kamery i manewry z różną masą/ciągiem. Oba kody mieszczą się w 100000 znaków także z CRLF. To atrapy PB i uproszczone modele ruchu, nie potwierdzenie pełnej budowy ani kolizji na serwerze.
+**Walidacja:** Source/Script obu PB kompilują się jako C#5 względem lokalnych bibliotek gry, bez ostrzeżeń. Test uzupełnienia wykazuje poprzednie dobieranie pracy na 1.8.5 i przechodzi na nowej wersji. Sprawdzono warstwy i wszystkie 2319 pozycji MAS, transfery komponentów, zachowanie zlecenia po uzupełnieniu, 60 par stron w obróconych układach oraz sześć modeli lotu z poleceniami silników/żyroskopu i wymiarami kadłuba 2,5 × 2,5 × 5,5 m. Pełny zestaw: 144884 asercje. To testy offline, bez fizyki Havok i potwierdzenia pełnego cyklu na serwerze.
 
 ## Panel kontroli doków matki
 
