@@ -9,7 +9,7 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 | Skrypt | Zastosowanie |
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
-| [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów w protokole PaoloDock. |
+| [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -24,6 +24,14 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 4. Komendy wpisuj w polu **Argument** i uruchamiaj przez **Run / Uruchom**. Można je również przypisać do paska kokpitu.
 
 W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy i wymagania różnią się między skryptami — poniższa instrukcja dotyczy **Minerka**.
+
+## Panel kontroli doków matki
+
+Wgraj pełny [StartShipPaoloDock/Script.cs](StartShipPaoloDock/Script.cs) do PB matki. Na **tym samym gridzie** nazwij osobny LCD **`[SEAI] DOK`**. Zostanie wykryty automatycznie w ciągu 10 sekund; nie wymaga nowej komendy.
+
+Panel pokazuje ikony i liczbę połączonych statków, zgody na podejście, oczekujących, nazwy przydzielonych portów, ostatnie zgłoszenia RX i odpowiedzi TX oraz połączenia/odłączenia. Trzy statki na stronę; kolejne strony co 8 sekund. Nazwę obcego statku poznaje po fizycznym podłączeniu — wcześniej używa numeru jego konektora. Brak świeżego zgłoszenia przez 5 sekund oznacza brak sygnału, nawet gdy matka nadal nadaje odpowiedzi. Samo TX nie potwierdza odebrania wiadomości; „zadokowany” oznacza rzeczywisty stan Connected konektora.
+
+To dodatek informacyjny do dotychczasowego sterownika matki. Nie zmienia zasad zgód, wiadomości, przydzielania portów ani lotu. Włącza wyłącznie oznaczony LCD (także podczas ECO), rysuje raz na sekundę. Respektuje `Ignore` w nazwie panelu. Historia i liczniki dotyczą sesji PB. Kompilacja obu wersji i 107 sprawdzeń offline przeszły; wygląd i działanie na serwerze wymagają sprawdzenia w grze.
 
 ## Minerek
 
@@ -94,7 +102,7 @@ Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w j
 
 ## Źródła i licencje
 
-[CargoBatteryDashboard/Source.cs](CargoBatteryDashboard/Source.cs) to czytelne źródło Minerka. Do edytora PB wklejaj gotowy **`Script.cs`** — czytelna wersja przekracza limit rozmiaru kodu PB.
+[CargoBatteryDashboard/Source.cs](CargoBatteryDashboard/Source.cs) to czytelne źródło Minerka, a [StartShipPaoloDock/Source.cs](StartShipPaoloDock/Source.cs) — matki z panelem doków. Do edytora PB wklejaj gotowy **`Script.cs`** — czytelne wersje przekraczają limit rozmiaru kodu PB.
 
 Licencja projektu: **GNU GPLv3**, pełny tekst w [LICENSE.txt](LICENSE.txt).
 
