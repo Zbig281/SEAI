@@ -1,4 +1,4 @@
-// SEAI STACJA DRUKOWANIA 1.2 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
+// SEAI STACJA DRUKOWANIA 1.2.1 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
 // Cala lista jest w tym kodzie. Wklej calosc do EDIT; Custom Data nie wymaga zmiany.
 // Projektor: blueprint Workshop 3619923340. Argument reset: zapomnij zgloszenia blokow. Start/stop na PB SPAWARKI.
 // ------- CONFIG -------
@@ -394,6 +394,7 @@ else if (++_m > 2) _j = false;
 }
 void Listen()
 {
+if (_c == null || placeAt >= 0) return;
 for (int received = 0; received < 32 && _N.HasPendingMessage; received++)
 {
 var m = _N.AcceptMessage();
@@ -407,7 +408,7 @@ _B = d.Item3;
 if (d.Item2 == 9) { _k.Clear(); _l.Clear(); LayerReset(); }
 if (d.Item1 >= 0 && d.Item1 < _a.Count)
 {
-if (d.Item2 == 1) _k.Add(d.Item1);
+if (d.Item2 == 1 && d.Item1 == _f && !layerVerified.Contains(d.Item1)) _k.Add(d.Item1);
 else if (d.Item2 == 2) _k.Remove(d.Item1);
 else if (d.Item2 == 3 && d.Item1 == _f) for (int n = 0; n < 6; n++) if (Dirs[n] == _P) _l.Add(d.Item1 * 6 + n);
 }
@@ -469,7 +470,7 @@ void Recipe(StringBuilder sb, Block b)
 {
 for (int i = 0; i < b.K.Part.Length; i++) sb.Append(i == 0 ? "" : ",").Append(_x[b.K.Part[i]]).Append('*').Append(b.K.Count[i]);
 }
-bool Undone(int i) { var s = _a[i].S; return s == St.Unfinished || s == St.There && (!layerVerified.Contains(i) || _k.Contains(i)); }
+bool Undone(int i) { var s = _a[i].S; return s == St.Unfinished || s == St.There && _k.Contains(i); }
 int sortAt = -1, sortCopy;
 bool sortDirty;
 readonly SortedList<double, int> sortedWork = new SortedList<double, int>(), sortedMissing = new SortedList<double, int>();
@@ -512,7 +513,11 @@ void SetState(int i, St state)
 St old = _a[i].S;
 bool marksChanged = false;
 if (state == St.Missing || state == St.Wrong) marksChanged = layerVerified.Remove(i);
-if (state == St.There && !layerVerified.Contains(i)) marksChanged |= _k.Add(i);
+if (state == St.There)
+{
+// Existing and incidentally placed armour is accepted. No inspection flights.
+if (!_k.Contains(i)) marksChanged |= layerVerified.Add(i);
+}
 if (state == St.Done) marksChanged |= _k.Remove(i);
 if (marksChanged) layerSavePending = true;
 if (old == state) return;
@@ -721,17 +726,21 @@ sortAt = -1; _b = -1;
 }
 string LayerStorage()
 {
-return "|L1," + layerAxis + "," + layerSign + "," + layerJob + "|" + string.Join(",", layerVerified) + "|" + layerLayout;
+return "|L2," + layerAxis + "," + layerSign + "," + layerJob + "|" + string.Join(",", layerVerified) + "|" + layerLayout;
 }
 void LayerLoad(string[] fields)
 {
+// L1 queued every unknown existing armour block. Do not import that inspection
+// backlog; visible unfinished terminal blocks are rediscovered from integrity.
+bool current = fields.Length >= 5 && fields[4].StartsWith("L2,");
+if (!current) { _k.Clear(); layerJob = -1; }
 if (fields.Length < 5) return;
 var f = fields[4].Split(','); int axis, sign, job;
-if (f.Length != 4 || f[0] != "L1" || !int.TryParse(f[1], out axis) || axis != layerAxis ||
+if (f.Length != 4 || (f[0] != "L1" && f[0] != "L2") || !int.TryParse(f[1], out axis) || axis != layerAxis ||
 !int.TryParse(f[2], out sign) || (sign != 1 && sign != -1) || !int.TryParse(f[3], out job)) return;
 if (BuildLayerDirection != 0 && Math.Sign(BuildLayerDirection) != sign) return;
 layerSign = sign;
-if (job >= 0 && job < _a.Count) layerJob = job;
+if (current && job >= 0 && job < _a.Count) layerJob = job;
 if (fields.Length >= 6) Marks(fields[5], layerVerified, 1);
 if (fields.Length >= 7) layerLayout = fields[6];
 }

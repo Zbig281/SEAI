@@ -11,7 +11,7 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
 | [WelderPaoloDock](WelderPaoloDock/Script.cs) | Spawarka 1.7: automatyczna pojemność kontenera, większe partie komponentów, wycofanie do 30 m, kamery i start poza dokiem. |
-| [WelderPrintStation](WelderPrintStation/Script.cs) | Stacja 1.2 dla jednej spawarki: kolejność warstw, połączenia i dostęp do wnętrza; lista MAS 2319 bloków w kodzie. |
+| [WelderPrintStation](WelderPrintStation/Script.cs) | Stacja 1.2.1: warstwy i mocowania, bez lotów kontrolnych do istniejącego pancerza; lista MAS 2319 bloków w kodzie. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -47,11 +47,11 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 
 Zestaw przygotowany dla [blueprintu 3619923340](https://steamcommunity.com/sharedfiles/filedetails/?id=3619923340): **2319 bloków, jeden duży grid**.
 
-1. Na osobnej stacji budowy: PB, Projector, antena i zasilanie na jednym dużym gridzie. Do **Edit / Edytora kodu PB stacji** wklej cały [WelderPrintStation/Script.cs](WelderPrintStation/Script.cs) **1.2**. Lista wszystkich 2319 bloków jest już w kodzie; **Custom Data można zostawić bez zmian**, stara ucięta lista jest pomijana. Wczytaj ten sam statek w projektorze, ustaw połączenie ze stacją i postaw pierwszy blok ręcznie. Poczekaj na `LISTA OK`.
+1. Na osobnej stacji budowy: PB, Projector, antena i zasilanie na jednym dużym gridzie. Do **Edit / Edytora kodu PB stacji** wklej cały [WelderPrintStation/Script.cs](WelderPrintStation/Script.cs) **1.2.1**. Lista wszystkich 2319 bloków jest już w kodzie; **Custom Data można zostawić bez zmian**, stara ucięta lista jest pomijana. Wczytaj ten sam statek w projektorze, ustaw połączenie ze stacją i postaw pierwszy blok ręcznie. Poczekaj na `LISTA OK`.
 2. Na dronie: cały [WelderPaoloDock/Script.cs](WelderPaoloDock/Script.cs). Wydaj `start` lub `kontynuuj`; działa również poza portem. W porcie pobiera części i odlatuje, a w przestrzeni wznawia pracę według aktualnego zlecenia stacji. Przy tej projekcji uruchamiaj jedną spawarkę. `stop` przerywa, `dock` wraca do portu, `reset` zeruje zgłoszenia o blokach stacji.
 3. Kanał budowy stacji i drona to `SpeedyWelder`. Kanał dokowania spawarki to `PaoloWelder`, zgodny z `DroneChannel` matki. Obecnego kodu matki nie trzeba zastępować skryptem stacji.
 
-**Aktualizacja istniejącej budowy:** wydaj `stop` spawarce, wklej stację **1.2** do jej dotychczasowego PB, potem spawarkę **1.7** do PB drona. Następnie `start` lub `kontynuuj` na dronie. Nie trzeba używać `reset`, przesuwać projekcji ani zaczynać budowy od początku. Matka i Minerek nie wymagają tej aktualizacji.
+**Aktualizacja istniejącej budowy:** wydaj `stop` spawarce i wklej stację **1.2.1** do jej dotychczasowego PB. Spawarka **1.7** pozostaje zgodna i nie wymaga kolejnej podmiany. Następnie `start` lub `kontynuuj` na dronie. Nie trzeba używać `reset`, przesuwać projekcji ani zaczynać budowy od początku. Matka i Minerek nie wymagają tej aktualizacji.
 
 **Ładunek 1.7:** spawarka odczytuje rzeczywiste `MaxVolume` własnego kontenera i ilości posiadanych komponentów. Plan uzupełnia zapasy do około **98% jego pojemności**, z części na bieżący blok i do **512 kolejnych zleceń**. Nie wpisuje się pojemności ani mnożnika serwera. Dla kontenera 33 750 L pułap wynosi 33 075 L; komponenty są niepodzielne, więc faktyczny wynik może być nieco mniejszy. Krótka lista pozostałych prac również może nie wypełnić kontenera. Przy kilku kontenerach do planowania wybierany jest największy własny kontener.
 
@@ -61,7 +61,11 @@ Domyślne `MaxCargoKg=0` usuwa poprzedni limit 10 t komponentów; dodatnia warto
 
 Przed nowym blokiem stacja sprawdza, czy jego obrys nie zamknie ostatniego obecnie dostępnego korytarza do niedokończonego wnętrza; jeśli trzeba, zleca najpierw dostępny blok wewnętrzny. Niedostępna lub błędna warstwa pozostaje w planie i ma komunikat oczekiwania. To analiza siatki i korytarzy, nie pełna symulacja kolizji ani gwarancja zbudowania każdego zamkniętego wnętrza bez ingerencji gracza.
 
-**Pamięć ukończenia:** PB nie udostępnia pełnej integralności każdego bloku pancerza. Stacja zapisuje potwierdzenia spawarki, a widoczne niedokończone bloki sprawdza ponownie. Po pierwszej migracji z 1.1 może jednorazowo zweryfikować wcześniej postawiony pancerz, którego ukończenia stara wersja nie zapisała. Późniejsze rekompilacje zachowują te potwierdzenia; `reset` lub zmiana ustawienia projekcji je kasuje. Fizyczne bloki pozostają.
+**Bez kontroli istniejącego armora — 1.2.1:** zgodnie z wyborem użytkownika obecność pancerza wystarcza do pominięcia go w kolejce. Dotyczy również pancerza postawionego przypadkiem obok celu. Brak starego potwierdzenia nie zleca już lotu kontrolnego. Aktualizacja automatycznie odrzuca kolejkę takich kontroli zapisaną przez 1.2. `start`, `kontynuuj` i rekompilacja tego samego PB nie uruchamiają oblatywania gotowego pancerza.
+
+Spawarka nadal kończy aktualnie spawany nowy blok i zapisuje potwierdzenie, a rzeczywista przerwana praca pozostaje w planie. Terminalowe bloki z odczytywalną integralnością nadal są dokańczane, jeśli są niedospawane. **Istniejący niedospawany pancerz, którego stanu PB nie odczyta, sprawdza i kończy gracz.** Jest to świadomy wybór użytkownika; licznik projektora stwierdza obecność zgodnego bloku, również szkieletu. `reset` kasuje zgłoszenia i nie zmienia fizycznej budowy.
+
+Sprawdzenia offline 1.2.1: odtworzono na 1.2 niepożądane zlecenie do istniejącego pancerza. Nowa wersja przechodzi ten przypadek, pomijanie przypadkowo postawionych sąsiadów, migrację zapisanej kolejki kontroli, trzy rekompilacje, zachowanie przerwanej pracy, odrzucenie spóźnionego zgłoszenia starego zadania oraz `start`/`kontynuuj` bez resetowania postępu. Pełny zestaw regresji i kompilacja Source/Script C# 5 przechodzą. Zmiana kolejki wymaga jeszcze obserwacji w grze.
 
 Wyjazd od 60% baterii, powrót przy 35%. W porcie ładuje baterie, zostawiając jedną w Auto. Po zakończeniu wraca do matki. Stacja musi być nieruchoma, oddzielona od matki przestrzenią do manewru; wymagany odstęp podaje dron. Domyślne anteny stacji/drona: 2 km.
 
