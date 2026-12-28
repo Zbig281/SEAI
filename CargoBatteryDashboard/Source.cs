@@ -1,4 +1,4 @@
-// SEAI / MINEREK 3.5.3 / KOPANIE + RADIO DOK + RADAR 3x3
+// SEAI / MINEREK 3.5.4 / KOPANIE + RADIO DOK + RADAR 3x3
 // ARGUMENTY (Run / Uruchom):
 // start - odlot, skan przodem, kopanie, powrot do matki.
 // kop - kop tutaj przy skale; bez skaly szukaj jak start.
@@ -10,7 +10,7 @@
 // kop uran / start uran - lec do zapisanego zloza.
 // Surowce: uran, zelazo, nikiel, kobalt, srebro, zloto, krzem, magnez, platyna, lod, kamien.
 // Historia w Storage PB. Reczny lot: celuj przodem, skany zapisuja asteroidy.
-// [ZOOM] w nazwie kamery = reczny widok; pozostale skanuja. Ustawienia kamer bez zmian.
+// Wszystkie kamery grida: auto ON + raycast, takze [ZOOM]. Zoom i limity bez zmian.
 // Radar: 9 przezroczystych LCD 3x3 przed kokpitem, ta sama orientacja.
 // Kolejnosc reczna: [SEAI] RADAR 1..9, od lewego gornego rzedami.
 // Kompilacja NIE uruchamia lotu. Wklej CALY Script.cs.
@@ -37,7 +37,7 @@ static readonly bool CycleResumeMining=true;// Po rozladunku i naladowaniu wraca
 const string DockChannel="PaoloDock";
 static readonly long DockBaseId=0;// 0 = pierwsza odpowiadajaca matka; zapamietana w Storage.
 const string DockConnectorName="";// Puste = jedyny tylny konektor Minerka.
-// Kamery i anteny: skrypt NIE zmienia ich ustawien, zasiegu ani nadawania (PVP).
+// Kamery: auto ON + raycast. Limity, zoom i ustawienia anten bez zmian (PVP).
 const double DockSearchDistance=30;// Odleglosc oczekiwania przed portem; dolot bez limitu zasiegu.
 const double DockMaxSpeed=100;// m/s w dalekim powrocie; hamowanie z aktualnej masy i ciagu.
 const double DockTransitSpeed=10;// m/s przy obchodzeniu matki, przed ustawieniem do portu.
@@ -115,7 +115,7 @@ MapLoad();
 FlightLoad();
 MinerRecover();
 NavDiscover();NavResetProbes();
-FlightAdd("BOOT 3.5.3");
+FlightAdd("BOOT 3.5.4");
 if(minerMessage!="GOTOWY / start")minerLcdUntil=15;
 }
 public void Save(){Storage=(autoUnload?"unload=on":"unload=off")+DockStorage()+CycleStorage()+MapStorage()+FlightStorage()+MinerOwnership();}
@@ -221,7 +221,7 @@ void FlightExport()
 try{
 const string begin="[SEAI FLIGHT LOG]",end="[/SEAI FLIGHT LOG]";
 string data=Me.CustomData??"";int a=data.LastIndexOf(begin,StringComparison.Ordinal),b=a<0?-1:data.IndexOf(end,a,StringComparison.Ordinal);
-string block=begin+"\n3.5.3 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
+string block=begin+"\n3.5.4 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
 Me.CustomData=a>=0&&b>=a?data.Substring(0,a)+block+data.Substring(b+end.Length):data+"\n"+block;
 }catch{Echo("LOG: BLAD ZAPISU Custom Data PB");}
 }
@@ -1540,7 +1540,7 @@ if(minerActive&&minerMission!=null)
 {mapCutEntry=minerMission.Entry;mapCutForward=minerMission.Forward;mapCutUp=minerMission.Up;}
 if(navCameras.Count==0)NavDiscover();
 IMyCameraBlock camera=null;
-foreach(var c in navCameras)if(NavCamera(c)&&c.IsWorking&&c.EnableRaycast&&(c.RaycastDistanceLimit<0||c.RaycastDistanceLimit>=50)&&Vector3D.Dot(c.WorldMatrix.Forward,mapObserver.WorldMatrix.Forward)>.999&&c.CanScan(50)&&
+foreach(var c in navCameras)if(NavRaycast(c)&&(c.RaycastDistanceLimit<0||c.RaycastDistanceLimit>=50)&&Vector3D.Dot(c.WorldMatrix.Forward,mapObserver.WorldMatrix.Forward)>.999&&c.CanScan(50)&&
 (camera==null||c.AvailableScanRange>camera.AvailableScanRange))camera=c;
 long observed=0;
 if(camera!=null)
@@ -1569,7 +1569,7 @@ mapPassiveAt=minerClock;NavDiscover();
 IMyCameraBlock best=null;double distance=0;
 foreach(var c in navCameras)
 {
-if(!NavCamera(c)||!c.IsWorking||!c.EnableRaycast||Vector3D.Dot(c.WorldMatrix.Forward,mapObserver.WorldMatrix.Forward)<.999)continue;
+if(!NavRaycast(c)||Vector3D.Dot(c.WorldMatrix.Forward,mapObserver.WorldMatrix.Forward)<.999)continue;
 double reach=Math.Min(NavScanRange,NavSearchRadius);
 if(c.RaycastDistanceLimit>0)reach=Math.Min(reach,c.RaycastDistanceLimit);
 if(reach<1||!c.CanScan(reach))continue;
@@ -1839,17 +1839,25 @@ readonly List<MyDetectedEntityInfo>navObstacles=new List<MyDetectedEntityInfo>()
 readonly Vector3D[]navProbeStart=new Vector3D[5],navProbeDirection=new Vector3D[5];
 readonly double[]navProbeRange=new double[5],navProbeTime=new double[5];
 Vector3D navRayEnd;
-bool NavCamera(IMyCameraBlock c){return MinerOwn(c)&&!c.CustomName.Contains("[ZOOM]");}
+bool NavCamera(IMyCameraBlock c){return MinerOwn(c);}
+bool NavRaycast(IMyCameraBlock c)
+{
+if(!NavCamera(c)||!c.IsFunctional)return false;
+if(!c.Enabled)c.Enabled=true;
+if(!c.EnableRaycast)c.EnableRaycast=true;
+return c.IsWorking&&c.EnableRaycast;
+}
 void NavDiscover()
 {
-GridTerminalSystem.GetBlocksOfType(navCameras,c=>NavCamera(c)&&c.IsWorking);
+GridTerminalSystem.GetBlocksOfType(navCameras,c=>NavCamera(c)&&c.IsFunctional);
+foreach(var c in navCameras)NavRaycast(c);
 }
 string NavCoverage()
 {
 NavDiscover();int mask=0;
 foreach(var c in navCameras)
 {
-if(!c.EnableRaycast)return "KAMERA: RAYCAST WYLACZONY / BEZ ZMIANY USTAWIEN";
+if(!NavRaycast(c))return "KAMERA NIEDOSTEPNA: "+c.CustomName;
 int a=MinerMath.Axis(Vector3D.TransformNormal(c.WorldMatrix.Forward,MatrixD.Transpose(minerSeat.WorldMatrix)));
 if(a>=0)mask|=1<<a;
 }
@@ -1988,7 +1996,7 @@ if(navStage==NavStage.Depart&&NavConnected())
 {if(navAge>5)NavFail("KONEKTOR NIE ODLACZYL / kontynuuj");return;}
 string fault=MinerCheckHardware(true);minerWarmup+=dt;
 if(fault.Length>0){NavFail(fault);return;}
-foreach(var c in navCameras)if(!NavCamera(c)||!c.IsWorking||!c.EnableRaycast)
+foreach(var c in navCameras)if(!NavRaycast(c))
 {NavFail("KAMERA NIEDOSTEPNA / kontynuuj");return;}
 if(navStage==NavStage.Depart)
 {
@@ -2150,7 +2158,7 @@ bool NavRay(Vector3D target,out MyDetectedEntityInfo hit,double reserve=0,bool f
 hit=new MyDetectedEntityInfo();IMyCameraBlock best=null;double charge=-1;
 foreach(var c in navCameras)
 {
-if(!NavCamera(c)||!c.IsWorking||!c.EnableRaycast)continue;
+if(!NavRaycast(c))continue;
 if(frontOnly&&Vector3D.Dot(c.WorldMatrix.Forward,minerSeat.WorldMatrix.Forward)<.999)continue;
 Vector3D ray=target-c.GetPosition();double distance=ray.Length();
 if(c.RaycastDistanceLimit>0)distance=Math.Min(distance,c.RaycastDistanceLimit);
@@ -2491,7 +2499,7 @@ if(minerDrills.Count==0||minerDrills.Count>16)return "WYMAGANE 1..16 WIERTEL DO 
 if(minerGyros.Count==0)return "BRAK SPRAWNEGO ZYROSKOPU";
 if(cameras<1)return "BRAK KAMERY DO PRZODU / USTAW MinerCameraName";
 if(sensors!=1)return "JEDEN CZUJNIK / USTAW MinerSensorName";
-if(!minerCamera.IsWorking||!minerSensor.IsWorking)return "WLACZ KAMERE I CZUJNIK";
+if(!NavRaycast(minerCamera)||!minerSensor.IsWorking)return "KAMERA / CZUJNIK NIEDOSTEPNY";
 string fit=MinerMeasureHull();
 if(fit.Length>0)return fit;
 string sensing=MinerSetupSensor();
@@ -2563,8 +2571,8 @@ string MinerCheckHardware(bool running,bool attached=false)
 {
 if(!MinerOwn(minerSeat)||!minerSeat.IsWorking)return "BRAK KOKPITU";
 if(Me.CubeGrid.IsStatic||minerSeat.GetNaturalGravity().Length()>.05)return "TYLKO STATEK W KOSMOSIE";
-if(!MinerOwn(minerCamera)||!minerCamera.IsWorking||!MinerOwn(minerSensor)||!minerSensor.IsWorking)return "KAMERA / CZUJNIK NIEDOSTEPNY";
-if(running&&(!NavCamera(minerCamera)||!minerCamera.EnableRaycast||!MinerSensorValid()))return "ZMIANA USTAWIEN CZUJNIKA / KAMERY";
+if(!NavRaycast(minerCamera)||!MinerOwn(minerSensor)||!minerSensor.IsWorking)return "KAMERA / CZUJNIK NIEDOSTEPNY";
+if(running&&!MinerSensorValid())return "ZMIANA USTAWIEN CZUJNIKA";
 foreach(var b in minerBlocks)
 {
 if(!MinerOwn(b))return "ZMIANA GRIDA LUB USUNIETY BLOK";

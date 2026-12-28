@@ -43,7 +43,7 @@ Na gridzie Minerka: **Programmable Block, kokpit, wiertła skierowane do przodu,
 
 Matka musi obsługiwać **PaoloDock**; odpowiedni wariant w tym repo to [StartShipPaoloDock](StartShipPaoloDock/Script.cs). Kanał `DockChannel` musi być zgodny po obu stronach, a łączność antenowa dostępna. Sam beacon nie zastępuje wymiany danych o porcie.
 
-Minerek steruje blokami wyłącznie na swoim gridzie. Po podłączeniu przekazuje urobek do magazynów przez konektor. Nie zmienia zasięgu, zoomu ani ustawień nadawania kamer i anten. Kamery z **`[ZOOM]`** w nazwie pozostawia do ręcznego oglądania.
+Minerek steruje blokami wyłącznie na swoim gridzie. Po podłączeniu przekazuje urobek do magazynów przez konektor. **Sam włącza wszystkie sprawne kamery swojego grida i ich raycast**, również kamery nazwane **`[ZOOM]`**. Do każdego pomiaru wybiera gotową kamerę skierowaną w odpowiednią stronę. Zoom obrazu, limity zasięgu kamer i ustawienia anten pozostają zachowane; ręczny widok kamery nadal jest dostępny.
 
 ### Komendy Minerka
 
@@ -62,7 +62,7 @@ Rodzaj rudy jest zapamiętywany na podstawie urobku. Kamera wykrywa asteroidę i
 
 ### Ustawienia kopania
 
-Parametry znajdują się na samej górze kodu. Domyślne wartości w wersji **3.5.3**:
+Parametry znajdują się na samej górze kodu. Domyślne wartości w wersji **3.5.4**:
 
 | Parametr | Wartość | Znaczenie |
 |---|---:|---|
@@ -90,7 +90,7 @@ Gdy dronka utknie albo wybierze nieprawidłowy ruch, użyj **`stop`**, następni
 
 Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w jego **Storage**. Kompilacja nie uruchamia lotu i nie zachowuje aktywnej serii kopania — nową serię rozpocznij przez `start` lub `kop`.
 
-**Stan 3.5.3:** poprawione wycofanie ze skały przed obrotem do matki i dodany rejestrator lotu. Kompilacja oraz 212 sprawdzeń kopania i 250 radia, nawigacji, serwisu i logów przeszły offline. Ostatnia poprawka wymaga jeszcze potwierdzenia w locie na serwerze; wykrywanie przeszkód nie jest pełną mapą wokseli.
+**Stan 3.5.4:** automatyczne włączanie kamer i raycastu obejmuje wszystkie kamery Minerka, także nazwane `[ZOOM]`. Po aktywacji kamera może potrzebować czasu na zgromadzenie zapasu skanowania. Zachowane poprawki wycofania ze skały i rejestrator lotu. Kompilacja oraz 212 sprawdzeń kopania i 257 radia, nawigacji, kamer, serwisu i logów przeszły offline. Ostatnia poprawka wymaga jeszcze potwierdzenia w grze; wykrywanie przeszkód nie jest pełną mapą wokseli.
 
 ## Źródła i licencje
 
