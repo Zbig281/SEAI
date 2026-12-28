@@ -1,6 +1,6 @@
 # SEAI — Space Engineers
 
-> **Aktualny zestaw: spawarka 1.8.7 + stacja projektora 1.3.2.** Kolejka budowy decyduje o materiałach; brak komponentów oznacza powrót po zapas. Po spawaniu: powrót tyłem po trasie wlotu do 30 m od miejsca zakończenia spawu, hamowanie i dopiero kolejny etap. Kompilacja i testy offline przeszły; lot tej wersji w grze pozostaje do sprawdzenia.
+> **Aktualny zestaw: spawarka 1.8.9 + stacja projektora 1.3.3.** Cofnięcie 10 m, krótki przelot do sąsiedniego bloku sprawdzany przez stację i kolejka chroniąca dojście do wnętrza. Zaktualizuj oba PB. Sprawdzone offline; test fizycznego cyklu w grze pozostaje do wykonania.
 
 Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
 
@@ -12,8 +12,8 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.7: uzupełnianie materiałów według kolejki, cofnięcie tyłem 30 m po spawaniu i zachowanie orientacji. |
-| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3.2: kolejka warstw niezależna od cargo, dostęp do bloków i wbudowany MAS 2319 bloków. |
+| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.9: cofnięcie 10 m i krótkie przejścia sprawdzane na istniejących blokach przez stację. |
+| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3.3: wnętrze przed zamknięciem wejścia, rafinerie przed modułami i wbudowany MAS 2319 bloków. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -47,12 +47,16 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 
 ## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
 
-Aktualny zestaw: **spawarka 1.8.8 + stacja projektora 1.3.2**. Przy aktualizacji z 1.8.6 lub 1.8.7 podmień tylko spawarkę. Stacja 1.3.2, projekcja i postęp pozostają bez zmian.
+Aktualny zestaw: **spawarka 1.8.9 + stacja projektora 1.3.3**. Podmień oba PB. Zachowano blueprint, projekcję i zapis postępu.
 
 1. Na spawarce uruchom `stop`.
-2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.2](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.8](Spawarka_PB/Script.cs).
+2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.3](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
+3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.9](Spawarka_PB/Script.cs).
 4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, również poza portem. Nie używaj `reset` i nie przesuwaj projekcji.
+
+**Wnętrze przed obudową — 1.3.3:** przed postawieniem bloku stacja sprawdza, czy zabrałby wybrane dojście do innego dostępnego zadania. Jeśli tak, najpierw kończy tamto wnętrze; nie czeka na zamknięcie ostatniej strony. Moduły przy LargeRefinery czekają na tę rafinerię. Model całego MAS przeszedł 2319/2319 zadań, w tym 16 modułów po swoich czterech rafineriach, od początkowego #43 w kierunku Z−. Test nie obejmuje przypadkowego spawania sąsiadów ani fizyki lotu. Już zamknięte wnętrze może wymagać odsłonięcia wejścia.
+
+**Przejście do sąsiedniego bloku — 1.8.9:** po cofnięciu 10 m stacja sprawdza krótki boczny odcinek na rzeczywistych komórkach budowy, zamiast odrzucać go na podstawie obrysu całego grida. Obrys drona jest uwzględniony bez dodatkowego zapasu. Zapytania `.path`/`.pathok` mają korelację PB/zadania/numeru i wygasającą odpowiedź. Brak odpowiedzi wymaga również aktualizacji stacji. Inne obiekty nadal rozpoznają kamery i sensory.
 
 **Kolejka i materiały:** stacja nie szuka już innego bloku pasującego do resztek w cargo. Gdy dronowi zabraknie komponentów na przydzielony blok, wycofuje się i wraca je uzupełnić, zachowując zamiar kontynuowania budowy. Raportuje konkretne braki. Warstwy, podpory i dostęp do bloku nadal decydują o kolejności; brak materiałów nie zmienia zadania. Stacja odpowiada starszemu dronowi na zapytanie `.cargo` zgodą na uzupełnienie, bez przestawiania kolejki.
 
@@ -70,7 +74,7 @@ Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, 
 
 Aktualizacja zachowuje postęp i blueprint. Istniejący armor nie dostaje lotów kontrolnych po starcie/rekompilacji. Moduły wymagają podpory; długi blok jest jednym zadaniem zajmującym kilka warstw. Bloki bez dostępnego dojścia pozostają w planie.
 
-**Walidacja:** Source/Script obu PB kompilują się jako C#5 względem lokalnych bibliotek gry, bez ostrzeżeń. Test uzupełnienia wykazuje poprzednie dobieranie pracy na 1.8.5 i przechodzi na nowej wersji. Sprawdzono warstwy i wszystkie 2319 pozycji MAS, transfery komponentów, zachowanie zlecenia po uzupełnieniu, 60 par stron w obróconych układach oraz sześć modeli lotu z poleceniami silników/żyroskopu i wymiarami kadłuba 2,5 × 2,5 × 5,5 m. Pełny zestaw: 145854 asercji. Dodano regresję logu 21:46, zapis/wznowienie wlotu, cofnięcie 10 m z hamowaniem oraz brak drugiego odlotu. Regresja przechyłu wejściowego ±3,2° zawodzi na 1.8.7 i przechodzi po poprawce; sprawdzono cofnięcie 10 m, zapis końcowej orientacji i restart bez samoczynnego lotu. To testy offline, bez fizyki Havok i potwierdzenia pełnego cyklu na serwerze.
+**Walidacja:** Source/Script obu PB kompilują się jako C#5 względem lokalnych bibliotek gry, bez ostrzeżeń. Test uzupełnienia wykazuje poprzednie dobieranie pracy na 1.8.5 i przechodzi na nowej wersji. Sprawdzono warstwy i wszystkie 2319 pozycji MAS, transfery komponentów, zachowanie zlecenia po uzupełnieniu, 60 par stron w obróconych układach oraz sześć modeli lotu z poleceniami silników/żyroskopu i wymiarami kadłuba 2,5 × 2,5 × 5,5 m. Sprawdzono także nowe regresje przejść i zamykania wejścia; liczba asercji nie stanowi dowodu działania w grze. Dodano regresję logu 21:46, zapis/wznowienie wlotu, cofnięcie 10 m z hamowaniem oraz brak drugiego odlotu. Regresja przechyłu wejściowego ±3,2° zawodzi na 1.8.7 i przechodzi po poprawce; sprawdzono cofnięcie 10 m, zapis końcowej orientacji i restart bez samoczynnego lotu. To testy offline, bez fizyki Havok i potwierdzenia pełnego cyklu na serwerze.
 
 ## Panel kontroli doków matki
 

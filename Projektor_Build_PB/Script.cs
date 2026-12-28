@@ -1,4 +1,4 @@
-// SEAI STACJA DRUKOWANIA 1.3.2 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
+// SEAI STACJA DRUKOWANIA 1.3.3 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
 // Cala lista jest w tym kodzie. Wklej calosc do EDIT; Custom Data nie wymaga zmiany.
 // Projektor: blueprint Workshop 3619923340. Argument reset: zapomnij zgloszenia blokow. Start/stop na PB SPAWARKI.
 // ------- CONFIG -------
@@ -93,6 +93,7 @@ _h = _R;
 if (_h.Length == 0) _h = FindProjector();
 if (_h.Length == 0)
 {
+PathListen();
 if (_b >= 0 && _b < _a.Count) Scan();
 else if (_b < 0) { _b = 0; _y = _s = _V = _W = 0; _U = _d.RemainingBlocks; }
 else if (_b == _a.Count) { Compare(); _b++; }
@@ -578,6 +579,24 @@ return true;
 }
 bool Hangs(Block b)
 {
+if(b.K.Type=="UpgradeModule")
+{
+bool machine=false;
+foreach(int id in b.Near)
+{
+var n=_a[id];if(n.K.Sub!="LargeRefinery")continue;
+machine=true;if(n.S!=St.Missing&&n.S!=St.Wrong)return true;
+}
+if(machine)return false;
+foreach(int id in b.Near)
+{
+var n=_a[id];
+if(n.K.Type!="Refinery"&&n.K.Type!="Assembler")continue;
+machine=true;
+if(n.S!=St.Missing&&n.S!=St.Wrong)return true;
+}
+if(machine)return false;
+}
 for (int j = 0; j < b.Near.Length; j++) { var s = _a[b.Near[j]].S; if (s != St.Missing && s != St.Wrong) return true; }
 return false;
 }
@@ -598,7 +617,7 @@ return true;
 string Name(Block b) { return b.K.Sub.Length > 0 ? b.K.Sub : b.K.Type; }
 void Show()
 {
-var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.3.2 / LISTA WBUDOWANA" : "STACJA 1.3.2 / CUSTOM DATA");
+var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.3.3 / LISTA WBUDOWANA" : "STACJA 1.3.3 / CUSTOM DATA");
 if (_q.Length > 0) sb.Append(": ").Append(_q);
 sb.Append('\n');
 if (_h.Length > 0) sb.Append(_h);
@@ -828,12 +847,17 @@ if (accessBudgetYield) return;
 if (!before) continue;
 bool after;
 virtualBlock = id;
-try { after = Way(other, out testCell, out testDir); }
+try { after = Free(cell, Array.IndexOf(Dirs, dir), false); }
 finally { virtualBlock = -1; }
 if (accessBudgetYield) return;
 if (after) continue;
 if (!accessChain.Contains(other) && (t.S != St.Missing || t.Start || Hangs(t)))
 { AccessBegin(other, cell, dir, true); layerNote = "NAJPIERW WNETRZE / POTEM OBUDOWA"; return; }
+virtualBlock = id;
+try { after = Way(other, out testCell, out testDir); }
+finally { virtualBlock = -1; }
+if (accessBudgetYield) return;
+if (after) continue;
 accessCandidate = -1; _w++; _M = "kolizja kolejnosci: " + Name(b) + " / " + Name(t);
 layerNote = "NIE ZAMYKAM DOJSCIA DO WNETRZA";
 return;
@@ -3343,3 +3367,44 @@ d.Item4!=_f && d.Item4!=layerJob || d.Item5==null || !d.Item5.StartsWith("1;"))c
 IGC.SendBroadcastMessage(Channel+".cargo.reply",new MyTuple<long,long,int,int,int>(m.Source,d.Item2,d.Item3,0,d.Item4));
 }
 }
+void PathListen()
+{
+var input=IGC.UnicastListener;
+for(int count=0;count<4 && input.HasPendingMessage;count++)
+{
+var m=input.AcceptMessage();
+if(m.Tag!=Channel+".path" || !(m.Data is MyTuple<long,int,Vector3D,Vector3D,Vector3D>))continue;
+var p=(MyTuple<long,int,Vector3D,Vector3D,Vector3D>)m.Data;
+int answer=0;
+if(_c!=null && _h.Length==0 && p.Item2==_f && _f>=0)answer=PathCells(p.Item3,p.Item4,p.Item5);
+IGC.SendUnicastMessage(m.Source,Channel+".pathok",new MyTuple<long,int,int>(p.Item1,p.Item2,answer));
+}
+}
+int PathCells(Vector3D from, Vector3D to, Vector3D half)
+{
+if(!PathFinite(from)||!PathFinite(to)||!PathFinite(half)||half.X<=0||half.Y<=0||half.Z<=0||half.AbsMax()>20||Vector3D.Distance(from,to)>60)return 0;
+Vector3D lo=(Vector3D.Min(from,to)-half)/2.5-new Vector3D(0.5), hi=(Vector3D.Max(from,to)+half)/2.5+new Vector3D(0.5);
+Vector3I min=Vector3I.Max(_c.Min,new Vector3I((int)Math.Ceiling(lo.X),(int)Math.Ceiling(lo.Y),(int)Math.Ceiling(lo.Z)));
+Vector3I max=Vector3I.Min(_c.Max,new Vector3I((int)Math.Floor(hi.X),(int)Math.Floor(hi.Y),(int)Math.Floor(hi.Z)));
+if(min.X>max.X||min.Y>max.Y||min.Z>max.Z)return 1;
+Vector3I size=max-min+Vector3I.One;
+if((double)size.X*size.Y*size.Z>512)return 0;
+Vector3D delta=to-from, radius=half+new Vector3D(1.25);
+for(int x=min.X;x<=max.X;x++)for(int y=min.Y;y<=max.Y;y++)for(int z=min.Z;z<=max.Z;z++)
+{
+if(!WorkBudget)return 0;
+var cell=new Vector3I(x,y,z); if(!_c.CubeExists(cell))continue;
+Vector3D center=(Vector3D)cell*2.5;
+double enter=0,exit=1;bool overlap=true;
+for(int axis=0;axis<3;axis++)
+{
+double a=from.GetDim(axis)-center.GetDim(axis),v=delta.GetDim(axis),r=radius.GetDim(axis);
+if(Math.Abs(v)<1e-8) { if(Math.Abs(a)>=r-1e-6) { overlap=false;break; } continue; }
+double t0=(-r-a)/v,t1=(r-a)/v;if(t0>t1){double swap=t0;t0=t1;t1=swap;}
+enter=Math.Max(enter,t0);exit=Math.Min(exit,t1);if(enter>=exit-1e-8){overlap=false;break;}
+}
+if(overlap)return -1;
+}
+return 1;
+}
+bool PathFinite(Vector3D p) { return !double.IsNaN(p.X+p.Y+p.Z)&&!double.IsInfinity(p.X+p.Y+p.Z)&&p.AbsMax()<1e7; }
