@@ -1,12 +1,15 @@
+// SEAI SPAWARKA 1.2 / budowa jednego statku
+// Argumenty: start = buduj z portu; dock = wroc; stop = przerwij; wylot = odlec obok; reset = wyzeruj zgloszenia budowy.
+// Po wklejeniu kodu podlacz recznie do matki; start dopiero po uruchomieniu stacji projektora.
 // ------- CONFIG -------
-// SEAI SPAWARKA 1.1 / pa0l0s Welder + dokowanie wielu statkow PaoloDock
-// Komendy: dock = wolny port / stop = recznie / wylot = odlec obok bazy
-// start = buduj / reset = reset zgloszonych blokow STACJI BUDOWY (nie portu)
-// Wklej ten sam skrypt do obu spawarek. Ich ID sa odczytywane z blokow.
-const string Channel = "SpeedyWelder"; // kanal STACJI BUDOWY (.job/.weld); osobny dla osobnych stanowisk
-const string DockChannel = "PaoloDock"; // taki sam jak DockChannel matki i Minerka
-const float AntennaRange = 2000;       // m, set on every start and recompile
-const float BeaconRange = 1000;        // m, set on every start and recompile; 0 = beacon off
+const string Channel = "SpeedyWelder";  // kanal budowy, taki sam w PB stacji projektora
+const string DockChannel = "PaoloWelder"; // DroneChannel matki; osobno od kanalu budowy
+// Everybody within these ranges sees the drone. All of it is set on every start and recompile.
+const float AntennaRange = 2000;       // m, at most: it sends only as far as it has to, in the port not at all
+const float AntennaSpare = 200;        // m added to the distance to the one it talks to
+static readonly float BeaconRange = 0;           // m, 0 = beacon off
+static readonly bool StatusLights = true;    // interior lights show the state; false = dark
+static readonly bool HudStatus = false;      // state in the name of the antenna signal; in trouble always
 const double Cruise = 20;              // m/s, relative to the mother ship
 const double CorridorSpeed = 6;        // m/s, in front of the port
 const double DockSpeed = 0.3;          // m/s at contact
@@ -20,1304 +23,324 @@ const double MaxPush = 0.9;            // share of the thrust and of the battery
 const double AttitudeSign = -1;        // SE gyro override polarity; 1 if the drone turns away
 const double ConnectorFace = 0.5;      // m from the centre of the drone's connector to its face
 const double MaxCargoKg = 10000;       // kg of components taken along
+static readonly bool ScrapToBase = true; // scrap from repairs goes to the mother ship, out into space only when she has no room; false = always out
 static readonly bool OrderParts = true; // orders missing components from the assemblers of the mother ship
 const double WorkCharge = 0.60;        // battery level needed to go to work
 const double WeldGap = 0.5;            // m between the tip of the welder and the block
 const double WeldSettle = 2.5, PlateTime = 0.1;   // s without a component used until armour is finished: at least, and more for each plate
 // ----------------------
-enum St { Idle, Docked, Undock, Wait, Home, Dock, Dead, Build }
-static readonly string[] Names = { "STOI", "W PORCIE", "ODLATUJE", "CZEKA OBOK", "WRACA", "DOKUJE", "AWARIA", "BUDUJE" };
-const double WattPerNewton = 13.9;
-const double Kick = 0.3;
-const double LaneTau = 0.4;
-const double Tau = 0.8;
-readonly List<IMyTerminalBlock> _a3 = new List<IMyTerminalBlock>();
-readonly List<IMyThrust> _p = new List<IMyThrust>();
-readonly List<IMyGyro> _y = new List<IMyGyro>();
-readonly List<IMyBatteryBlock> _g = new List<IMyBatteryBlock>();
-readonly List<IMyRadioAntenna> _D = new List<IMyRadioAntenna>();
-readonly List<IMyBeacon> _as = new List<IMyBeacon>();
-readonly List<IMyInteriorLight> _Z = new List<IMyInteriorLight>();
-readonly List<IMyShipWelder> _k = new List<IMyShipWelder>();
-IMyRemoteControl _e;
-IMyShipConnector _d;
-readonly IMyUnicastListener _a4;
-St _b = St.Idle, _bx = St.Dead;
-bool _w;
-string _c = "", _aa = "", _by = "";
-double _E, _a, _ab, _bz = -99, _bA = -99, _bB = -99;
-int _at, _ac;
-Vector3D _l, _j, _h, _t;
-double _K = 6000, _au = 6000;
-double _L, _z, _av, _aJ;
-readonly Vector3D[] _O = new Vector3D[6];
-readonly double[] _ad = new double[6], _aK = new double[6];
-int _ae, _U;
-bool _aL;
-MatrixD _i;
-Vector3D _aM, _af, _H, _P, _aN;
-double _aw, _ag = -99;
-bool _V, _a5, _a6, _a7;
-long _W;
-readonly Dictionary<long, Vector3D> _x = new Dictionary<long, Vector3D>();
-double dockHalf = 1.25, dockLength = 2.5;
-double _X = -1, _a8;
-bool _a9 = true;
-bool _ax, _A;
-double _bC = 1e9, _ba = -1e9;
-long _m, _bb, _Q;
-string _bc = "";
-double _aO = -99;
-bool _aP;
-double _bD = -99, _ay = -1, _aQ, _bE, _az, _ah;
-bool _bd, _n;
-bool _F, _be, _aR;
-public Program()
-{
-_a4 = IGC.UnicastListener;
-Scan();
-var a = OwnStorage(Storage, Me.EntityId, _d == null ? 0 : _d.EntityId).Split('|');
-_bf = IGC.RegisterBroadcastListener(Channel + ".job");
-_bg = (int)(DateTime.Now.Ticks % 1000000007);
-_q = false; // Compile/blueprint never resumes a flight or a construction job.
-Setup(false);
-if (a.Length > 1) long.TryParse(a[1], out _Q);
-double kg;
-if (a.Length > 2 && double.TryParse(a[2], out kg) && kg > 1000) _K = _au = kg;
-for (int i = 3; i + 3 < a.Length; i += i == 3 ? 5 : 4)
-{
-long id; double x, y, z;
-if (!long.TryParse(a[i], out id) || id == 0 || !double.TryParse(a[i + 1], out x) || !double.TryParse(a[i + 2], out y) || !double.TryParse(a[i + 3], out z)) continue;
-var up = new Vector3D(x, y, z) / 1e4;
-if (up.LengthSquared() < 0.5) continue;
-_x[id] = up;
-if (i == 3) _W = id;
-}
-if (a.Length > 7) long.TryParse(a[7], out _m);
-_c = "gotowy / dock = wolny port";
-Enter(Attached ? St.Docked : St.Idle);
-_bd = Attached;
-OpenLog();
-Log("--- SEAI 1.1 / PB " + Me.EntityId + " / connector " + (_d == null ? 0 : _d.EntityId) + " / dok " + DockChannel);
-Runtime.UpdateFrequency = UpdateFrequency.Update10;
-}
-// A projected copy must not inherit another drone's mother, port or roll memory.
-static string OwnStorage(string value, long pb, long con)
-{
-string prefix = "SEAIW1|" + pb + "|" + con + "|";
-return pb != 0 && con != 0 && (value ?? "").StartsWith(prefix) ? value.Substring(prefix.Length) : "";
-}
-public void Save()
-{
-Storage = "SEAIW1|" + Me.EntityId + "|" + (_d == null ? 0 : _d.EntityId) + "|" + ((int)(_A ? St.Dock : _b) + (_q ? 100 : 0) + (_b == St.Build && _r == Ph.Go ? 200 : 0)) + "|" + _Q + "|" + Math.Round(_au) + "|" + Seat(_W) + "|" + _m;
-foreach (var k in _x.Keys) if (k != _W) Storage += "|" + Seat(k);
-}
-long SeatNo(int n)
-{
-foreach (var k in _x.Keys) if (n-- == 0) return k;
-return 0;
-}
-string Seat(long id)
-{
-Vector3D u;
-_x.TryGetValue(id, out u);
-return id + "|" + Math.Round(u.X * 1e4) + "|" + Math.Round(u.Y * 1e4) + "|" + Math.Round(u.Z * 1e4);
-}
-void Setup(bool lane)
-{
-for (int i = 0; i < _D.Count; i++) { _D[i].Enabled = true; _D[i].EnableBroadcasting = true; _D[i].Radius = AntennaRange; }
-for (int i = 0; i < _as.Count; i++)
-{
-_as[i].Enabled = BeaconRange > 0;
-if (BeaconRange > 0) _as[i].Radius = BeaconRange;
-}
-_G = Me.SurfaceCount > 0 ? Me.GetSurface(0) : null;
-if (_G != null) { _G.ContentType = ContentType.SCRIPT; _G.Script = ""; _G.ScriptBackgroundColor = Color.Black; }
-for (int i = 0; i < _y.Count; i++) _y[i].GyroPower = 1;
-for (int i = 0; i < _k.Count; i++) _k[i].Enabled = false;
-if (_d != null) { _d.Enabled = !lane; _d.ThrowOut = false; _d.CollectAll = false; }
-}
-public void Main(string argument, UpdateType updateSource)
-{
-try { Run(argument); }
-catch (Exception e) { Release(true); Light(Mood.Broken); Log("BLAD SKRYPTU: " + e); WriteLog(); throw; }
-}
-void Run(string argument)
-{
-_E = Runtime.TimeSinceLastRun.TotalSeconds;
-_a += _E;
-Listen();
-ListenJob();
-Remind();
-if (_a - _bz > 10) Scan();
-bool held = Attached;
-if (_bd && !held) { _K = _au; _ah = _a + 0.2; }
-_bd = held;
-bool weigh = _ah > 0 && _a >= _ah;
-if (weigh) _ah = 0;
-bool sec = weigh || _a - _bA >= 1;
-if (sec) { _bA = _a; Slow(); }
-Measure();
-Seat(held);
-if (!string.IsNullOrWhiteSpace(argument)) Command(argument.Trim().ToLower());
-if (Flying) Watch();
-Step();
-Magnet();
-Note(argument);
-bool way = _b == St.Undock || _b == St.Dock || _A, ask = _w || way || _b == St.Home;
-if (_d != null && (_b != _bx || _a - _bB >= (ask ? 1 : 4)))
-{
-_bB = _a; _bx = _b;
-long here = Mate(), port = here != 0 ? here : _m != 0 ? _m : _W;
-IGC.SendBroadcastMessage(DockChannel + ".ask", new MyTuple<long, long, long, int, double, double>(_d.EntityId,
-here != 0 && here != _m ? -1 : Lone ? 0 : _Q, port, (ask ? 1 : 0) + (way ? 2 : 0) + (here == 0 && port != 0 && _x.ContainsKey(port) ? 4 : 0), dockHalf, dockLength));
-}
-if (sec) { Tell(); Light(Feel()); }
-Echo(_by);
-Runtime.UpdateFrequency = _b == St.Docked && !_w && !_q ? UpdateFrequency.Update100
-: _b == St.Dock || _b == St.Undock ? UpdateFrequency.Update1 : UpdateFrequency.Update10;
-}
-bool Flying { get { return _b == St.Undock || _b == St.Wait || _b == St.Home || _b == St.Dock || _b == St.Build; } }
-static bool Ok(IMyTerminalBlock b) { return b != null && !b.Closed && b.IsFunctional; }
-void Enter(St s)
-{
-if (!Flying) _bE = _a;
-_ax = s == St.Home;
-_A = _ax && (_A || _b == St.Undock || _b == St.Dock);
-_X = -1;
-_b = s; _ab = _a; _F = false; _aQ = 0; _ay = -1; _az = 0; _aR = _aP = false;
-if (s != St.Docked) _w = false;
-Release(s != St.Docked);
-if (s == St.Build) { _r = Ph.Go; _ai = _aA = _a; _u = -1; _I = 0; _aS = false; _aT = 0; }
-if (s == St.Docked) { _aU = _a; _aB = -99; }
-if (Flying && Ok(_e)) { _e.SetAutoPilotEnabled(false); _e.DampenersOverride = false; }
-if (s == St.Docked) _at = 0;
-Save();
-}
-void Release(bool on)
-{
-for (int i = 0; i < _p.Count; i++) if (!_p[i].Closed) { _p[i].ThrustOverridePercentage = 0; _p[i].Enabled = on; }
-for (int i = 0; i < _y.Count; i++)
-if (!_y[i].Closed)
-{
-var g = _y[i];
-g.Pitch = g.Yaw = g.Roll = 0; g.GyroOverride = false; g.Enabled = on;
-}
-for (int i = 0; i < _k.Count; i++) if (Ok(_k[i])) _k[i].Enabled = false;
-if (on) for (int i = 0; i < _g.Count; i++) if (Ok(_g[i])) _g[i].ChargeMode = ChargeMode.Auto;
-if (Ok(_e)) _e.DampenersOverride = true;
-}
-void Command(string c)
-{
-if (c == "start")
-{
-if (_b != St.Docked && _b != St.Wait && _b != St.Build) { _c = "start dziala z portu albo obok bazy"; return; }
-_q = true; _f = ""; _c = ""; _aA = _a; Save();
-}
-else if (c == "reset") { Report(-1, 9); _c = "stacja zapomniala zgloszone bloki"; }
-else if (c == "wylot")
-{
-_q = false;
-if (_b != St.Docked) { _c = "wylot dziala tylko z portu"; return; }
-string no = NotReady();
-if (no != null) { _c = no; return; }
-_w = true;
-}
-else if (c == "dock")
-{
-_w = _q = false;
-if (_b == St.Build) { _f = "rozkaz"; Save(); return; }
-if (Attached) { if (_b != St.Docked) { _c = ""; Enter(St.Docked); } return; }
-_c = "rozkaz"; _at = 0; _bD = _a;
-Enter(St.Home);
-}
-else if (c == "stop")
-{
-_w = _q = false; _c = "stop";
-if (Attached) { if (_b != St.Docked) Enter(St.Docked); }
-else if (Ok(_e)) Enter(St.Idle);
-else { _c = "hamuje bez Remote Control, zabierz mnie"; if (_b != St.Dead) Enter(St.Dead); }
-}
-else _c = "nie znam: " + c;
-}
-string NotReady()
-{
-return _aa.Length > 0 ? "brakuje: " + _aa : !Ok(_e) ? "Remote Control uszkodzony" : _av <= 0 ? "baterie wylaczone" : _U == 0 ? "gyro uszkodzone" : _ae < _ac || _aL ? "uszkodzony silnik"
-: _z < ReadyCharge ? "bateria sie laduje" : null;
-}
-bool Lone { get { return !Attached && (_Q == 0 && !_A && _b != St.Dock && _b != St.Undock || _b == St.Home && !_A && _a - _ag > 10 && _a - _bD > 10); } }
-void Listen()
-{
-long here = Flying ? 0 : Mate();
-int received = 0;
-while (_a4.HasPendingMessage && received++ < 32)
-{
-var m = _a4.AcceptMessage();
-if (m.Tag != DockChannel + ".port") continue;
-if (!(m.Data is MyTuple<MatrixD, Vector3D, Vector3D, Vector3D, double, MyTuple<bool, bool, long, long, long, Vector3D>>)) { _bc = "odebrane dane sa w innym formacie, skrypt nadawcy jest z innej wersji"; _aO = _a; continue; }
-var d = (MyTuple<MatrixD, Vector3D, Vector3D, Vector3D, double, MyTuple<bool, bool, long, long, long, Vector3D>>)m.Data;
-if (m.Source == 0 || m.Source != d.Item6.Item5) continue;
-long id = d.Item6.Item3;
-if (here != 0 ? id != here : d.Item6.Item5 != _Q && !Lone)
-{
-_bc = here != 0 ? "slysze baze, czekam, az wybierze ten connector" : "slysze inna baze niz moja, dock poprosi ja o port";
-_aO = _a;
-continue;
-}
-if ((_b == St.Dock || _b == St.Undock || _A) && _m != 0 && id != _m)
-{
-if (_X < 0 || _a - _a8 > 3) _X = _a;
-_a8 = _a;
-_a5 = _a6 = false;
-continue;
-}
-if (id == 0)
-{
-_a5 = _a6 = false; _ag = -1e9;
-_bc = "MATKA: BRAK WOLNEGO PORTU / CZEKAM"; _aO = _a;
-continue;
-}
-_X = -1;
-bool changed = _Q != d.Item6.Item5 || _m != id;
-_Q = d.Item6.Item5;
-_i = d.Item1; _aM = d.Item2; _af = d.Item3; _H = d.Item4; _aw = d.Item5;
-_a5 = d.Item6.Item1; _a6 = d.Item6.Item2; _m = id; _bb = d.Item6.Item4;
-_bC = d.Item6.Item6.X; _ba = d.Item6.Item6.Y;
-_ag = _a; _V = true; _a7 = true; _aO = -99;
-if (changed) { Save(); Log("PRZYDZIAL PORTU " + _m + " / MATKA " + _Q); }
-}
-if (_X >= 0 && _a - _X > 15 && _a - _a8 < 3 && _a - _ag > LostAfter && !Attached && (_b == St.Dock || _b == St.Undock || _A)) { _X = -1; _c = "moj port zniknal, zabierz mnie"; Enter(St.Dead); }
-if (_V && !_a7 && _E > 0)
-{
-if (!Fresh) _af = Vector3D.Zero;
-Vector3D step = PointV(_H) * _E, p = _i.Translation;
-double w = _af.Length();
-if (w > 1e-6)
-{
-MatrixD r = MatrixD.CreateFromAxisAngle(_af / w, w * _E);
-_i = MatrixD.CreateWorld(p, Vector3D.TransformNormal(_i.Forward, r), Vector3D.TransformNormal(_i.Up, r));
-}
-_i.Translation = p + _aM * _E;
-_H += step;
-}
-_a7 = false;
-}
-void Seat(bool held)
-{
-if (!held) { _a9 = true; return; }
-if (!_a9 || !Ok(_e) || !Fresh || _m == 0 || Mate() != _m) return;
-_a9 = false;
-MatrixD m = _d.OtherConnector.WorldMatrix;
-_W = _m;
-if (_x.Count > 9 && !_x.ContainsKey(_W)) _x.Remove(SeatNo(0));
-_x[_W] = Vector3D.TransformNormal(Perp(_t, m.Forward), MatrixD.Transpose(m));
-Save();
-}
-bool InLane()
-{
-double d = Out();
-return d > 0 && d < StandDist() - 1 && (_l - _i.Translation - _i.Forward * d).Length() < 2.5;
-}
-long Mate()
-{
-return Ok(_d) && _d.Status == MyShipConnectorStatus.Connected ? Other() : 0;
-}
-bool Attached { get { return _d != null && !_d.Closed && _d.Status == MyShipConnectorStatus.Connected; } }
-long Other() { var o = _d.OtherConnector; return o != null ? o.EntityId : 0; }
-const double LostAfter = 30;
-bool Fresh { get { return _V && _a - _ag < 3; } }
-bool Steady { get { return Fresh && _a5 && _af.Length() < 0.005; } }
-bool Open { get { return _a6 && (_bb == 0 || _d != null && _bb == _d.EntityId); } }
-bool Barred { get { return _ba > 0; } }
-double Out() { return Vector3D.Dot(_l - _i.Translation, _i.Forward); }
-void Lost()
-{
-Drive((_V && _a - _ag < LostAfter ? _aM : Vector3D.Zero) - _j);
-Aim(_h, Vector3D.Zero);
-}
-Vector3D PointV(Vector3D p) { return _aM + _af.Cross(p - _i.Translation); }
-double StandDist()
-{
-Vector3D o = _i.Translation - _H;
-double r = _aw + Clearance + 7, b = Vector3D.Dot(o, _i.Forward), s = b * b - o.LengthSquared() + r * r;
-return Math.Max(StandOff, s > 0 ? -b + Math.Sqrt(s) : 0);
-}
-void Scan()
-{
-_bz = _a;
-_p.Clear(); _y.Clear(); _g.Clear(); _D.Clear(); _as.Clear(); _k.Clear(); _Z.Clear();
-_e = null; _d = null;
-GridTerminalSystem.GetBlocks(_a3);
-for (int i = 0; i < _a3.Count; i++)
-{
-var b = _a3[i];
-if (!b.IsSameConstructAs(Me)) continue;
-if (b is IMyThrust) _p.Add((IMyThrust)b);
-else if (b is IMyGyro) _y.Add((IMyGyro)b);
-else if (b is IMyBatteryBlock) _g.Add((IMyBatteryBlock)b);
-else if (b is IMyRadioAntenna) _D.Add((IMyRadioAntenna)b);
-else if (b is IMyBeacon) _as.Add((IMyBeacon)b);
-else if (b is IMyShipWelder) _k.Add((IMyShipWelder)b);
-else if (b is IMyInteriorLight) { if (!b.CustomName.Contains("Ignore")) _Z.Add((IMyInteriorLight)b); }
-else if (b is IMyRemoteControl) _e = (IMyRemoteControl)b;
-else if (b is IMyShipConnector) _d = (IMyShipConnector)b;
-}
-if (_p.Count > _ac) _ac = _p.Count;
-_aa = (_e == null ? "Remote Control, " : "") + (_d == null ? "connector, " : "") + (_p.Count == 0 ? "silniki, " : "")
-+ (_y.Count == 0 ? "gyro, " : "") + (_g.Count == 0 ? "bateria, " : "") + (_D.Count == 0 ? "antena, " : "")
-+ (_k.Count == 0 ? "spawarka, " : "");
-DockSize();
-}
-void DockSize()
-{
-dockHalf = 1.25; dockLength = 2.5;
-if (_d == null) return;
-var g = Me.CubeGrid;
-Vector3D nose = _d.GetPosition() + _d.WorldMatrix.Forward * ConnectorFace;
-for (int i = 0; i < 8; i++)
-{
-var cell = new Vector3I((i & 1) == 0 ? g.Min.X : g.Max.X, (i & 2) == 0 ? g.Min.Y : g.Max.Y, (i & 4) == 0 ? g.Min.Z : g.Max.Z);
-var edge = new Vector3D((i & 1) == 0 ? -.5 : .5, (i & 2) == 0 ? -.5 : .5, (i & 4) == 0 ? -.5 : .5) * g.GridSize;
-Vector3D p = g.GridIntegerToWorld(cell) + Vector3D.TransformNormal(edge, g.WorldMatrix) - nose;
-double along = Vector3D.Dot(p, _d.WorldMatrix.Forward);
-dockHalf = Math.Max(dockHalf, (p - _d.WorldMatrix.Forward * along).Length());
-dockLength = Math.Max(dockLength, -along);
-}
-}
-void Slow()
-{
-double max = 0, now = 0; _av = _aJ = 0;
-for (int i = 0; i < _g.Count; i++)
-if (Ok(_g[i]) && _g[i].Enabled) { now += _g[i].CurrentStoredPower; max += _g[i].MaxStoredPower; _av += _g[i].MaxOutput; double io = _g[i].CurrentInput - _g[i].CurrentOutput; _aJ += io > 0 ? io * 0.8 : io; }
-_z = max > 0 ? now / max : 0;
-if (Ok(_e) && _ah <= 0) _K = Math.Max(1, _e.CalculateShipMass().PhysicalMass);
-if (Mate() == 0 && _ah <= 0) { if (Ok(_e)) _au = _K; else _K = _au; }
-if (_b == St.Docked) Charge();
-}
-void Measure()
-{
-bool rc = Ok(_e);
-MatrixD m = rc ? _e.WorldMatrix : Me.WorldMatrix;
-_l = rc ? _e.CenterOfMass : Me.GetPosition();
-_j = rc ? _e.GetShipVelocities().LinearVelocity : (Vector3D)Me.CubeGrid.LinearVelocity;
-_h = Ok(_d) ? _d.WorldMatrix.Forward : m.Backward;
-_t = Perp(m.Up, _h);
-_O[0] = m.Right; _O[1] = m.Left; _O[2] = m.Up; _O[3] = m.Down; _O[4] = m.Backward; _O[5] = m.Forward;
-for (int k = 0; k < 6; k++) _ad[k] = 0;
-_ae = 0; _U = 0;
-for (int i = 0; i < _p.Count; i++)
-if (Usable(_p[i])) { _ae++; _ad[Side(_p[i])] += _p[i].MaxEffectiveThrust; }
-for (int i = 0; i < _y.Count; i++) if (Usable(_y[i])) _U++;
-double low = double.MaxValue;
-for (int k = 0; k < 6; k++) low = Math.Min(low, _ad[k]);
-_aL = low < 1;
-_L = low * MaxPush / _K;
-}
-bool Usable(IMyTerminalBlock b) { return Ok(b) && (!Flying || _a - _bE < 1 || b.IsWorking); }
-int Side(IMyThrust t)
-{
-Vector3D d = t.WorldMatrix.Backward;
-for (int k = 0; k < 5; k++) if (Vector3D.Dot(d, _O[k]) > 0.7) return k;
-return 5;
-}
-void Watch()
-{
-if (!Ok(_e) || _U == 0 || _aL)
-{
-if (Mate() != 0) { _c = "awaria przed odpieciem, zostaje"; Enter(St.Docked); return; }
-_c = !Ok(_e) ? "brak Remote Control, zabierz mnie" : _U == 0 ? "gyro zniszczone, zabierz mnie" : "brak ciagu w jedna strone, zabierz mnie";
-Enter(St.Dead);
-return;
-}
-Vector2 r = _e.RotationIndicator;
-if (_e.IsUnderControl && (_e.MoveIndicator.LengthSquared() > 0.01f || r.LengthSquared() > 0.01f || Math.Abs(_e.RollIndicator) > 0.01f))
-{
-_c = "przejales stery"; _q = false;
-Enter(St.Idle);
-return;
-}
-if ((_b == St.Home || _n) && _z < SosCharge) { _c = "malo pradu, zabierz mnie"; Enter(St.Dead); return; }
-if (_b != St.Wait && _b != St.Build) return;
-string home = _z < HomeCharge ? "malo pradu" : _ae < _ac ? "uszkodzony silnik" : null;
-if (home == null && _b == St.Build) home = !Welder() ? "uszkodzona spawarka" : _a - Math.Max(_aj, 0) > 20 ? "nie slysze stacji budowy" : null;
-if (home != null) { if (_b == St.Build) { if (_f.Length == 0) _f = home; } else { _c = home; Enter(St.Home); } }
-}
-void Step()
-{
-_n = _b == St.Wait; _ak = Tau;
-switch (_b)
-{
-case St.Build:
-if (Attached) { _c = ""; Enter(St.Docked); break; }
-Build();
-break;
-case St.Idle:
-if (Ok(_d) && _d.Status == MyShipConnectorStatus.Connected) { _c = ""; Enter(St.Docked); }
-break;
-case St.Docked:
-if (!Ok(_d) || _d.Status != MyShipConnectorStatus.Connected) { _c = "odpiety recznie"; Enter(St.Idle); break; }
-if (_q && !_w) Load();
-if (!_w) break;
-string no = NotReady();
-if (no != null) { _c = no; _w = false; break; }
-if (!Steady || _m != Mate()) { _n = true; _c = Fresh ? "czekam, az baza przestanie sie obracac" : "brak sygnalu bazy"; break; }
-if (!Open || Barred) { _n = true; _c = Open ? "czekam: wylot z portu zasloniety" : "czekam: port bez pradu"; break; }
-_c = "";
-KeepRoll();
-Enter(St.Undock);
-break;
-case St.Undock:
-if (Attached)
-{
-if (!Steady || !Open || Barred) { Enter(St.Docked); _w = true; break; }
-Slow(); Measure();
-string bad = NotReady();
-if (bad != null) { _c = bad; Enter(St.Docked); break; }
-_d.Disconnect();
-break;
-}
-if (Corridor(true)) { _aN = _l - _H; Enter(St.Wait); }
-break;
-case St.Wait:
-if (Attached) { _c = ""; Enter(St.Docked); break; }
-if (_q && _a - _ab > 0.1)
-{
-string bad2 = Blocked();
-if (bad2 == null) { _c = _f = ""; Enter(St.Build); break; }
-_c = bad2;
-if (_a - _ab > 30) { Enter(St.Home); break; }
-}
-if (!Fresh) { Lost(); break; }
-double min = _aw + Clearance + 7, now = _aN.Length();
-if (now > 1 && now < min) _aN *= min / now;
-GoTo(_H + _aN, PointV(_H));
-Aim(_h, Vector3D.Zero);
-break;
-case St.Home:
-if (Attached) { _c = ""; Enter(St.Docked); break; }
-if (!Ok(_d)) { _c = "connector uszkodzony, nie zadokuje"; Enter(St.Idle); break; }
-if (_at >= MaxTries) { _c = "nie moge zadokowac, zabierz mnie"; Enter(St.Dead); break; }
-if (!Fresh) { Lost(); _n = true; _c = _a - _aO < 3 && _bc.Contains("BRAK WOLNEGO PORTU") ? "czekam: wszystkie porty zajete lub niedostepne" : "czekam na sygnal portu"; break; }
-if (_ax)
-{
-_ax = _A = false;
-Save();
-if (InLane()) { KeepRoll(); Enter(St.Dock); _F = true; break; }
-}
-if (_c.StartsWith("czekam")) _c = "";
-Vector3D f = _i.Forward, q = _i.Translation + f * StandDist(), qv = PointV(q);
-GoTo(q, qv);
-Aim(-f, Vector3D.Zero);
-if (Vector3D.Distance(_l, q) > 1.5 || (_j - qv).Length() > 0.3 || Vector3D.Dot(_h, f) > -0.998) break;
-if (!Open || Barred) { _n = true; _c = Open ? "czekam: wylot z portu zasloniety" : "czekam: port zajety albo bez pradu"; break; }
-if (!Steady) { _n = true; _c = "czekam, az baza przestanie sie obracac"; break; }
-KeepRoll();
-if (_x.ContainsKey(_m)) _P = _x[_m];
-else _P = Math.Abs(_P.X) > Math.Abs(_P.Y) ? new Vector3D(Math.Sign(_P.X), 0, 0) : new Vector3D(0, _P.Y < 0 ? -1 : 1, 0);
-Enter(St.Dock);
-break;
-case St.Dead:
-if (Mate() != 0) { _c = ""; Enter(St.Docked); break; }
-if (!Ok(_e)) { Drive(-_j); _be = true; }
-else if (_be) { _be = false; Release(true); }
-break;
-case St.Dock:
-if (!Ok(_d)) GiveUp("connector uszkodzony, odlatuje");
-else if (_d.Status == MyShipConnectorStatus.Connected)
-{
-if (Mate() == _m) { _c = ""; Enter(St.Docked); break; }
-_d.Disconnect();
-GiveUp("to nie moj port, odlatuje");
-}
-if (!Fresh) GiveUp("zgubiony sygnal portu, odlatuje");
-else if (!Open) GiveUp("port zajety albo bez pradu, odlatuje");
-else if (_bC < Out()) GiveUp("cos stoi przed portem, odlatuje");
-else if (!Steady) GiveUp("baza sie rusza, odlatuje");
-bool near = !_F && _d.Status == MyShipConnectorStatus.Connectable;
-long o = near ? Other() : 0;
-if (o != 0 && o != _m) { GiveUp("to nie moj port, odlatuje"); near = false; }
-if (!near) _ay = -1; else if (_ay < 0) _ay = _a;
-if (Corridor(_F) && _F) { Enter(St.Home); _ax = _A = false; Save(); break; }
-if (near && !_F && (_aP || _a - _ay > 3)) _d.Connect();
-break;
-}
-}
-void Magnet()
-{
-if (!Ok(_d) || Attached) return;
-bool on = !(_b == St.Undock || _b == St.Dock && _F || _A)
-|| _V && Vector3D.Dot(_d.GetPosition() + _h * ConnectorFace - _i.Translation, _i.Forward) > 6;
-if (_d.Enabled != on) _d.Enabled = on;
-}
-void GiveUp(string why)
-{
-if (_F) return;
-_F = true; _ab = _a; _at++;
-_c = why;
-}
-void KeepRoll()
-{
-_P = Vector3D.TransformNormal(Perp(_t, _i.Forward), MatrixD.Transpose(_i));
-}
-bool Corridor(bool leave)
-{
-Vector3D f = _i.Forward, up = Perp(Vector3D.TransformNormal(_P, _i), f);
-Vector3D c = Ok(_d) ? _d.GetPosition() + _h * ConnectorFace - _l : _h * 2;
-Vector3D goal = _i.Translation + f * Vector3D.Dot(c, _h) - up * Vector3D.Dot(c, _t) + f.Cross(up) * Vector3D.Dot(c, _h.Cross(_t));
-Vector3D x = _l - goal, u = _j - PointV(goal);
-double d = Vector3D.Dot(x, f);
-bool near = !leave && d < 6;
-if (near) _ak = LaneTau;
-Vector3D lat = x - f * d, side = lat * (near ? -0.8 : -0.4);
-double off = lat.Length(), l = side.Length(), lean = Vector3D.Dot(_h, -f), want;
-if (l > 1) side /= l;
-Aim(-f, up);
-if (leave)
-{
-if (_a - _ag > LostAfter)
-{
-_n = true; _c = "czekam na sygnal portu";
-Drive(-_j);
-return false;
-}
-if (_ba > Out())
-{
-_n = true; _c = "czekam: droga od portu zaslonieta";
-Drive(side - u);
-return false;
-}
-if (_c.StartsWith("czekam")) _c = "";
-want = d < 3 ? 1.5 : CorridorSpeed;
-Drive(f * Math.Min(want, 0.6 + _L * (_a - _ab)) + side - u);
-return Vector3D.Dot(_l - _i.Translation, f) > StandDist() - 1;
-}
-want = -Math.Min(CorridorSpeed, Math.Sqrt(DockSpeed * DockSpeed + 2 * Math.Min(0.15, 0.2 * _L) * Math.Max(0, Math.Min(d, 6) - 1.5) + 2 * Math.Min(0.4, 0.25 * _L) * Math.Max(0, d - 6)));
-double tol = d > 2.5 ? 0.15 + 0.05 * d : d > 1.5 ? 0.04 : 0.1;
-_aP = off < tol && lean > 0.998 && (d > 8 || Vector3D.Dot(_t, up) > 0.998);
-if (!_aP) { want = d < 2 ? 0.2 : 0; _aR = false; }
-else
-{
-want = Math.Max(want, -Math.Max(0, d + 0.1));
-double inward = -Vector3D.Dot(u, f);
-if (inward > 0.05) _aR = true;
-if (d < 0.5 && inward < 0.03 && (_aR || d < 0.05)) { _az += _E; want = 0; }
-else if (_az < 0.7) _az = 0;
-if (_az >= 0.7) want = 0;
-}
-Drive(f * want + side - u);
-_aQ = d < 1 ? _aQ + _E : 0;
-if (_aQ > 10 || _a - _ab > 180)
-GiveUp("poprawiam podejscie nr " + (_at + 2));
-return false;
-}
-void GoTo(Vector3D q, Vector3D pv)
-{
-Vector3D e = q - _l;
-double d = e.Length(), a = 0.55 * _L, lag = 1.5;
-double sp = Math.Min(Cruise, Math.Sqrt(a * a * lag * lag + 2 * a * d) - a * lag);
-Vector3D want = d > 0.01 ? e / d * sp : Vector3D.Zero;
-Drive(AvoidSite(Avoid(want + pv, d), d) - _j);
-}
-Vector3D Avoid(Vector3D vel, double ahead) { return _V ? Round(vel, ahead, _H, _aw + Clearance, PointV(_H), false) : vel; }
-Vector3D AvoidSite(Vector3D vel, double ahead) { return _Y ? Round(vel, ahead, _al, _am, Vector3D.Zero, true) : vel; }
-Vector3D Round(Vector3D vel, double ahead, Vector3D c, double R, Vector3D bv, bool strict)
-{
-Vector3D w = vel - bv, q = _l - c;
-double dist = q.Length(), s = w.Length();
-if (dist < 1 || s < 0.01) return vel;
-Vector3D qn = q / dist, wn = w / s;
-if (dist < R - 4) return !strict && Vector3D.Dot(qn, wn) > 0.3 ? vel : bv + qn * 3;
-double along = -Vector3D.Dot(q, wn);
-if (along <= 0 || along > ahead) return vel;
-Vector3D miss = q + wn * along;
-if (miss.Length() >= R) return vel;
-Vector3D m = miss.Length() > 0.5 ? miss : Vector3D.CalculatePerpendicularVector(qn);
-m = Perp(m, qn);
-double sin = Math.Min(1, R / dist), cos = Math.Sqrt(1 - sin * sin);
-double slow = dist < 3 * R ? Math.Min(s, Math.Max(3, Math.Sqrt(0.55 * _L * R))) : s;
-return bv + (m * sin - qn * cos) * slow;
-}
-void Drive(Vector3D dv)
-{
-_aC = dv + _j;
-Vector3D a = dv / _ak;
-if (_j.Length() < 0.01 && _aC.Length() > 0.01 && _a >= _bh) _bh = _a + 0.15;
-if (_a < _bh && a.Length() < Kick && _aC.Length() > 0.01) a = Vector3D.Normalize(_aC) * Kick;
-double mw = 0;
-for (int k = 0; k < 6; k++)
-{
-double need = Vector3D.Dot(a, _O[k]) * _K;
-_aK[k] = need > 0 && _ad[k] > 0 ? Math.Min(MaxPush, need / _ad[k]) : 0;
-mw += _aK[k] * _ad[k] * WattPerNewton / 1e6;
-}
-double cut = mw > _av * MaxPush ? _av * MaxPush / mw : 1;
-for (int i = 0; i < _p.Count; i++)
-{
-var t = _p[i];
-if (!Ok(t)) continue;
-float o = (float)(_aK[Side(t)] * cut);
-if (o < 0.002f) o = 0;
-if (Math.Abs(t.ThrustOverridePercentage - o) > 0.004f || (o == 0 && t.ThrustOverridePercentage != 0)) t.ThrustOverridePercentage = o;
-}
-}
-void Aim(Vector3D dir, Vector3D up)
-{
-Vector3D x = _h.Cross(dir); double s = x.Length(), c = Vector3D.Dot(_h, dir), ang = Math.Atan2(s, c);
-Vector3D w = s > 1e-6 ? x / s * Rate(ang) : c < 0 ? _t * Rate(Math.PI) : Vector3D.Zero;
-if (up != Vector3D.Zero && ang < 0.8)
-{
-Vector3D p = Perp(up, _h);
-w += _h * Rate(Math.Atan2(Vector3D.Dot(_t.Cross(p), _h), Vector3D.Dot(_t, p)));
-}
-if (w.Length() < 0.001) w = _h * ((long)_a % 2 == 0 ? 0.001 : -0.001);
-w *= AttitudeSign;
-for (int i = 0; i < _y.Count; i++)
-{
-var g = _y[i];
-if (!Ok(g)) continue;
-Vector3D l = Vector3D.TransformNormal(w, MatrixD.Transpose(g.WorldMatrix));
-g.Pitch = (float)l.X; g.Yaw = (float)l.Y; g.Roll = (float)l.Z;
-g.GyroOverride = true;
-}
-}
-static double Rate(double ang) { return MathHelper.Clamp(ang * 1.5, -0.7, 0.7); }
-static Vector3D Perp(Vector3D v, Vector3D unit)
-{
-Vector3D r = v - unit * Vector3D.Dot(v, unit);
-return r.LengthSquared() > 1e-8 ? Vector3D.Normalize(r) : Vector3D.CalculatePerpendicularVector(unit);
-}
-enum Ph { Go, In, Work, Out }
-const double BallIn = 0.171, BallR = 1.3;
-const double WelderHalf = 1.5;
-const double DeepIn = 2.1;
-const double Lift = 3;
-class Need { public string Part; public int Count; }
-IMyBroadcastListener _bf;
-bool _q, _Y;
-bool _aS, _aV;
-string _f = "", _aD = "", _bi = "";
-double _aj = -99, _aA, _am;
-MatrixD _R;
-Vector3D _al;
-Vector3I _bF, _bG, _aW, _aE;
-int _bj, _an, _B = -1, _aF, _aX;
-bool _bH, _aG;
-bool _aY;
-readonly List<Need> _o = new List<Need>(), _bk = new List<Need>();
-Ph _r;
-int _u = -1, _bg;
-int _ao = -1, _bI;
-Vector3I _bJ;
-Vector3I _S, _J;
-Vector3D _v;
-double _ai, _bl, _ap, _bm, _I, _bK = -99, _aT;
-int _bn, _bo, _bp;
-bool HasJob { get { return _Y && _B >= 0 && !Left && _a - _aj < 5; } }
-bool Left { get { return _B == _ao && _aE == _bJ; } }
-void ListenJob()
-{
-while (_bf.HasPendingMessage)
-{
-var m = _bf.AcceptMessage();
-if (!(m.Data is MyTuple<MatrixD, string>)) continue;
-var d = (MyTuple<MatrixD, string>)m.Data;
-var f = d.Item2.Split('|');
-if (f.Length != 9 || f[0] != "W1") continue;
-_R = d.Item1; _aj = _a; _Y = true;
-_bj = int.Parse(f[1]); _an = int.Parse(f[2]); _aY = f[3] == "1"; _aD = f[4];
-var b = f[5].Split(','); _bF = Cell(b, 0); _bG = Cell(b, 3);
-b = f[6].Split(','); Vector3D lo = At(Cell(b, 0)), hi = At(Cell(b, 3));
-_al = (lo + hi) / 2; _am = Vector3D.Distance(lo, hi) / 2 + 2.2 + Lift + 6;
-b = f[7].Split(';');
-int was = _B;
-_o.Clear();
-if (b.Length < 7) _B = -1;
-else
-{
-_B = int.Parse(b[0]); _aW = Cell(b[1].Split(','), 0); _aE = Cell(b[2].Split(','), 0);
-_aF = int.Parse(b[3]); _aX = int.Parse(b[4]); _bi = b[5];
-Parts(b[6], _o); _bH = b.Length > 7;
-}
-if (_B != was) _ao = -1;
-_bk.Clear();
-b = f[8].Split(';');
-for (int i = 0; i < b.Length; i++) Parts(b[i], _bk);
-}
-}
-static Vector3I Cell(string[] f, int i) { return new Vector3I(int.Parse(f[i]), int.Parse(f[i + 1]), int.Parse(f[i + 2])); }
-static void Parts(string s, List<Need> to)
-{
-var f = s.Split(',');
-for (int i = 0; i < f.Length; i++) { int k = f[i].IndexOf('*'); if (k > 0) to.Add(new Need { Part = f[i].Substring(0, k), Count = int.Parse(f[i].Substring(k + 1)) }); }
-}
-Vector3D At(Vector3I c) { return Vector3D.Transform((Vector3D)c * 2.5, _R); }
-bool Welder()
-{
-for (int i = 0; i < _k.Count; i++) if (Ok(_k[i])) return true;
-return false;
-}
-string Blocked()
-{
-if (!_Y || _a - _aj > 10) return "nie slysze stacji budowy";
-if (_aY) { _q = false; Save(); return "BUDOWA GOTOWA"; }
-if (!HasJob) return "stacja nie daje bloku" + (_aD.Length > 0 ? ": " + _aD : "");
-double d = Vector3D.Distance(_al, _H), min = _am + _aw + Clearance + 15;
-if (d < min) return "stacja za blisko bazy: " + d.ToString("0") + " m, trzeba " + min.ToString("0") + " m";
-return null;
-}
-void Phase(Ph p) { _r = p; _ai = _a; if (p != Ph.Work) Weld(false); Save(); }
-void Weld(bool on) { for (int i = 0; i < _k.Count; i++) if (Ok(_k[i]) && _k[i].Enabled != on) _k[i].Enabled = on; }
-void Report(int block, int what, bool again = false)
-{
-if (again && _a - _bK < 1) return;
-if (!again) _bg++;
-_bK = _a;
-IGC.SendBroadcastMessage(Channel + ".weld", new MyTuple<int, int, int>(block, what, _bg));
-}
-Vector3D MassFor(Vector3D t, Vector3D f, Vector3D up)
-{
-Vector3D c = Vector3D.Zero;
-for (int i = 0; i < _k.Count; i++) if (Ok(_k[i])) { c = _k[i].GetPosition() + _k[i].WorldMatrix.Forward * (WelderHalf - BallIn) - _l; break; }
-return t - f * Vector3D.Dot(c, _h) - up * Vector3D.Dot(c, _t) - f.Cross(up) * Vector3D.Dot(c, _h.Cross(_t));
-}
-void Build()
-{
-if (_aS)
-{
-if (_aT == 0) { _v = _h; _aT = 1; _bL = _l; }
-Aim(_v, Vector3D.Zero); _ak = LaneTau;
-Vector3D gone = _l - _bL, drift = gone - _v * Vector3D.Dot(gone, _v);
-Drive(_v * Math.Min(2, 0.3 + 0.2 * (_a - _ai)) - drift * 0.8 - _j);
-if (gone.Length() > 60 || _Y && Vector3D.Distance(_l, _al) > _am) { _aS = false; _aT = 0; if (!_q && _f.Length == 0) _f = "po rekompilacji"; Phase(Ph.Go); }
-return;
-}
-if (!_Y) { _n = true; Aim(_h, Vector3D.Zero); Drive(-_j); if (_f.Length > 0) { _c = _f; Enter(St.Home); } return; }
-if (_M.Count == 0 || _a - _aB > 20) { _aB = _a; Inventories(); }
-if (_r == Ph.Go)
-{
-if (_f.Length == 0 && _aY) _f = "BUDOWA GOTOWA";
-if (_f.Length == 0 && !_q) _f = "po rekompilacji";
-if (HasJob) _aA = _a;
-else if (_f.Length == 0 && _a - _aA > 20) _f = "stacja nie daje bloku" + (_aD.Length > 0 ? ": " + _aD : "");
-if (_f.Length == 0 && HasJob && !Enough()) _f = "po komponenty";
-if (_f.Length > 0) { _c = _f; _f = ""; Enter(St.Home); return; }
-if (!HasJob) { _n = true; Aim(_h, Vector3D.Zero); Drive(-_j); return; }
-if (_B != _u || _aW != _S || _aE != _J)
-{
-_u = _B; _aG = _bH; _S = _aW; _J = _aE; _ai = _a;
-Vector3D f0 = Vector3D.TransformNormal((Vector3D)_J, _R), best = Vector3D.Zero;
-double most = -9;
-for (int k = 0; k < 6; k++)
-{
-Vector3D a = k < 2 ? _R.Right : k < 4 ? _R.Up : _R.Forward;
-if (k % 2 == 1) a = -a;
-if (Math.Abs(Vector3D.Dot(a, f0)) > 0.5) continue;
-double z = Vector3D.Dot(a, _t);
-if (z > most) { most = z; best = a; }
-}
-_v = best;
-}
-}
-Vector3D f = Vector3D.TransformNormal((Vector3D)_J, _R);
-Vector3D face = At(_S) + f * 1.25;
-Vector3D goal = MassFor(face + f * (WeldGap + BallIn - _I), f, _v);
-Vector3D far = (Vector3D)_J;
-Vector3I end = far.X + far.Y + far.Z > 0 ? _bG : _bF;
-double top = Vector3D.Dot((Vector3D)(end - _S), far) * 2.5;
-Vector3D x = _l - goal;
-double d = Vector3D.Dot(x, f);
-Vector3D lat = x - f * d, side = lat * -0.8;
-double off = lat.Length(), l = side.Length();
-if (l > 1.5) side *= 1.5 / l;
-bool straight = Vector3D.Dot(_h, f) > 0.998 && Vector3D.Dot(_t, _v) > 0.998;
-_aZ = Vector3D.TransformNormal(x, MatrixD.Transpose(_R)); _bM = d; _bN = off; _bO = f;
-bool open = top <= 0 && !_aG;
-if (_r != Ph.Go) _ak = LaneTau;
-switch (_r)
-{
-case Ph.Go:
-_I = 0;
-if (Vector3D.Dot(_h, f) > 0.99 && d > top + 1.5 && Vector3D.Distance(_l, _al) < _am + 6)
-{
-_ak = LaneTau;
-Aim(f, _v);
-double h = top + Lift - d;
-double v0 = Math.Min(6, Math.Sqrt(2 * 0.35 * _L * off));
-if (off > 1) side = lat * (-v0 / off);
-Drive(side + f * MathHelper.Clamp(h * 0.4, -3, 1.5) - _j);
-if (off < 0.3 && straight && d < top + Lift + 40) Phase(Ph.In);
-break;
-}
-Vector3D o = goal - _al;
-double b = Vector3D.Dot(o, f), R = _am + 4, q = b * b - o.LengthSquared() + R * R;
-Vector3D start = goal + f * Math.Max(top + Lift, q > 0 ? -b + Math.Sqrt(q) : 0);
-GoTo(start, Vector3D.Zero);
-Aim(f, _v);
-if (Vector3D.Distance(_l, start) < 1.5 && _j.Length() < 0.5 && straight) Phase(Ph.In);
-break;
-case Ph.In:
-if (_f.Length > 0 || HasJob && (_B != _u || _aE != _J || _aW != _S)) { Phase(Ph.Out); break; }
-if (_a - _ai > 150) { _c = "nie moge podejsc do bloku"; Leave(3); break; }
-Aim(f, _v);
-bool lined = straight && off < (open ? 0.3 : 0.05 + 0.05 * Math.Max(0, d - 2));
-double want = lined ? -Math.Min(CorridorSpeed, Math.Sqrt(2 * Math.Min(0.8, 0.3 * _L) * Math.Max(0, d - 0.5)) + Math.Max(0, Math.Min(0.25, d * 0.8))) : 0;
-if (d < 0) want = -d * 0.5;
-Drive(f * want + side - _j);
-if (d > -0.08 && d < 0.12 && off < (open ? 0.1 : 0.05) && straight && _j.Length() < 0.15)
-{
-Phase(Ph.Work);
-_bl = _ap = _a; _bm = -1; _bn = Stock(); _bo = _aX; _bp = Sum(_o);
-Report(_u, 1);
-Weld(true);
-}
-break;
-case Ph.Work:
-Aim(f, _v);
-Drive(f * (_aG ? MathHelper.Clamp(-d, -0.4, 0.4) : MathHelper.Clamp(-d * 0.6, -0.15, 0.15)) + side - _j);
-Weld(true);
-Report(_u, 1, true);
-if (_f.Length > 0) { Phase(Ph.Out); break; }
-Work();
-break;
-case Ph.Out:
-Aim(f, _v);
-Drive(f * Math.Min(d < 4 ? 1.5 : CorridorSpeed, 0.3 + 0.7 * (_a - _ai)) + side - _j);
-if (d - _I > top + Lift - 0.5) { _I = 0; _u = -1; _aA = _a; Phase(Ph.Go); }
-break;
-}
-}
-Vector3D _bL;
-void Work()
-{
-int have = Stock(), need = Sum(_o);
-bool same = HasJob && _B == _u;
-if (have != _bn || same && (_aX != _bo || need != _bp)) { _bn = have; if (same) { _bo = _aX; _bp = need; } _ap = _a; }
-if (!same)
-{
-if (_B >= 0 && _a - _bl > 5) Phase(Ph.Out);
-return;
-}
-if (_aF == 3) { Leave(2); return; }
-if (_aF == 0)
-{
-if (_a - _bl > 12) Leave(3);
-return;
-}
-if (_bm < 0) { _bm = _a; if (_ap < _a) _ap = _a; }
-if (_aG && _aF == 2 && _I < DeepIn) { _I = Math.Min(DeepIn, _I + 0.4 * _E); _ap = _a; }
-double idle = _a - _ap;
-if (_aF == 1)
-{
-if (idle < WeldSettle + PlateTime * need) return;
-for (int i = 0; i < _o.Count; i++) if (Have(_o[i].Part) == 0) { _f = "po komponenty"; return; }
-Leave(2);
-return;
-}
-if (idle < 5) return;
-bool some = _o.Count == 0;
-for (int i = 0; i < _o.Count && !some; i++) some = Have(_o[i].Part) > 0;
-if (!some) { _f = "po komponenty"; return; }
-if (!_aG) _I = Math.Min(WeldGap - 0.05, _I + 0.1 * _E);
-if (idle > 12) Leave(3);
-}
-void Remind()
-{
-if (_ao < 0 || !Left || _a - _aj > 3) { _bq = 0; return; }
-Report(_ao, _bI, true);
-_bq += _E;
-if (_bq > 15) _ao = -1;
-}
-double _bq;
-void Leave(int what) { Report(_u, what); _ao = _u; _bJ = _J; _bI = what; Phase(Ph.Out); }
-readonly List<IMyInventory> _M = new List<IMyInventory>(), _C = new List<IMyInventory>();
-readonly List<IMyTerminalBlock> _br = new List<IMyTerminalBlock>();
-readonly List<MyInventoryItem> _N = new List<MyInventoryItem>();
-readonly Dictionary<string, int> _T = new Dictionary<string, int>();
-IMyInventory _s;
-double _aB = -99, _aU, _bP = -99, _bQ;
-string _a0 = "";
-static MyItemType Item(string part) { return MyItemType.MakeComponent(part); }
-int Have(string part)
-{
-int n = 0;
-for (int i = 0; i < _M.Count; i++) n += (int)_M[i].GetItemAmount(Item(part));
-return n;
-}
-int Stock()
-{
-int n = 0;
-for (int i = 0; i < _M.Count; i++)
-{
-_N.Clear(); _M[i].GetItems(_N);
-for (int j = 0; j < _N.Count; j++) if (_N[j].Type.TypeId.EndsWith("_Component")) n += (int)_N[j].Amount;
-}
-return n;
-}
-static int Sum(List<Need> a) { int n = 0; for (int i = 0; i < a.Count; i++) n += a[i].Count; return n; }
-bool Enough()
-{
-if (_o.Count == 0) return true;
-if (Have(_o[0].Part) == 0) return false;
-double kg = 0, m3 = 0; bool all = true;
-_T.Clear();
-for (int i = 0; i < _o.Count; i++)
-{
-Add(_o[i], _o[i].Count, ref kg, ref m3);
-if (Have(_o[i].Part) < _T[_o[i].Part]) all = false;
-}
-return all || Cargo() > 0.85 && (kg > MaxCargoKg || m3 > Room);
-}
-void Add(Need n, int count, ref double kg, ref double m3)
-{
-int w; _T.TryGetValue(n.Part, out w); _T[n.Part] = w + count;
-var f = Item(n.Part).GetItemInfo();
-kg += count * f.Mass; m3 += count * f.Volume;
-}
-double Room { get { return _s != null ? (double)_s.MaxVolume * 0.98 : 0; } }
-double Cargo()
-{
-double kg = 0;
-for (int i = 0; i < _M.Count; i++) kg += (double)_M[i].CurrentMass;
-return Math.Max(kg / MaxCargoKg, _s != null && Room > 0 ? (double)_s.CurrentVolume / Room : 1);
-}
-void Inventories()
-{
-_M.Clear(); _C.Clear(); _a1.Clear(); _s = null;
-var other = Attached ? _d.OtherConnector : null;
-GridTerminalSystem.GetBlocks(_br);
-for (int i = 0; i < _br.Count; i++)
-{
-var b = _br[i];
-if (!Ok(b) || b.InventoryCount == 0) continue;
-if (b.IsSameConstructAs(Me))
-{
-if (!(b is IMyCargoContainer || b is IMyShipWelder || b is IMyShipConnector)) continue;
-var v = b.GetInventory(0);
-_M.Add(v);
-if (b is IMyCargoContainer && (_s == null || v.MaxVolume > _s.MaxVolume)) _s = v;
-}
-else if (other != null && b.IsSameConstructAs(other))
-{
-if (b is IMyCargoContainer || b is IMyShipConnector) _C.Insert(0, b.GetInventory(0));
-else if (b is IMyAssembler) { _C.Add(((IMyAssembler)b).OutputInventory); _a1.Add((IMyAssembler)b); }
-}
-}
-}
-void Load()
-{
-if (_a - _aB > 20 || _s == null) { _aB = _a; Inventories(); }
-if (_f.Length > 0) _f = "";
-string no = Blocked();
-if (no != null) { _c = no; _aU = _a; return; }
-if (_s == null) { _c = "brak kontenera"; return; }
-if (!Welder()) { _c = "uszkodzona spawarka"; return; }
-double kg = 0, m3 = 0; _T.Clear(); _aV = false;
-Fill(_o, ref kg, ref m3);
-var must = new List<Need>();
-foreach (var w in _T) must.Add(new Need { Part = w.Key, Count = w.Value });
-if (!_aV) Fill(_bk, ref kg, ref m3);
-_N.Clear(); _s.GetItems(_N);
-for (int i = 0; i < _N.Count; i++)
-{
-var it = _N[i]; int w = 0;
-bool part = it.Type.TypeId.EndsWith("_Component");
-if (part) _T.TryGetValue(it.Type.SubtypeId, out w);
-int more = part ? (int)it.Amount - w : (int)Math.Ceiling((double)it.Amount);
-if (more <= 0) continue;
-for (int j = 0; j < _C.Count; j++)
-if (_C[j].CanItemsBeAdded(more, it.Type) && _s.CanTransferItemTo(_C[j], it.Type) && _s.TransferItemTo(_C[j], it, more)) return;
-}
-bool ok = true;
-for (int i = 0; i < must.Count; i++) if (Have(must[i].Part) < must[i].Count) ok = false;
-if (_a - _bP > 2) _bQ = _a;
-_bP = _a;
-bool path = true, late = ok && _a - _bQ > 12, order = OrderParts && _a - _bR > 3;
-if (order) _aH = "";
-_a0 = "";
-foreach (var w in _T)
-{
-int lack = w.Value - Have(w.Key);
-if (late || lack <= 0) continue;
-var type = Item(w.Key);
-int stock = 0;
-for (int j = 0; j < _C.Count; j++)
-{
-int there = (int)_C[j].GetItemAmount(type);
-if (there <= 0) continue;
-stock += there;
-if (!_C[j].CanTransferItemTo(_s, type)) { path = false; continue; }
-var item = _C[j].FindItem(type);
-if (item.HasValue && _C[j].TransferItemTo(_s, item.Value, Math.Min(lack, (int)item.Value.Amount))) { _aU = _a; _c = "laduje komponenty"; return; }
-}
-if (order && lack > stock) Order(w.Key, lack - stock);
-}
-if (order) _bR = _a;
-for (int i = 0; i < must.Count; i++)
-{
-int lack = must[i].Count - Have(must[i].Part);
-if (lack > 0) { _a0 += (_a0.Length > 0 ? ", " : "") + must[i].Part + " " + lack; }
-}
-if (!ok) { _bS = _a; _c = (path ? "baza nie ma: " : "przenosnik nie przepuszcza: ") + _a0 + (path ? _aH : ""); return; }
-if (!late && _a - _aU < 2) { _c = "laduje komponenty"; return; }
-string bad = NotReady();
-if (bad == null && _z < WorkCharge) bad = "bateria sie laduje";
-if (bad != null) { _c = bad; return; }
-_c = ""; _w = true;
-}
-readonly List<IMyAssembler> _a1 = new List<IMyAssembler>();
-readonly List<MyProductionItem> _aq = new List<MyProductionItem>();
-double _bR = -99;
-string _aH = "";
-void Order(string part, int count)
-{
-IMyAssembler best = null; MyDefinitionId id = new MyDefinitionId(); int least = 0; bool busy = false;
-for (int k = 0; k < 2 && best == null; k++)
-{
-if (!MyDefinitionId.TryParse("MyObjectBuilder_BlueprintDefinition/" + part + (k == 1 ? "Component" : ""), out id)) continue;
-for (int i = 0; i < _a1.Count; i++)
-{
-var a = _a1[i];
-if (!Ok(a) || a.Mode != MyAssemblerMode.Assembly || !a.CanUseBlueprint(id)) continue;
-a.GetQueue(_aq);
-for (int j = 0; j < _aq.Count; j++) if (_aq[j].BlueprintId == id) { count -= (int)Math.Ceiling((double)_aq[j].Amount); busy |= a.IsProducing; }
-if (!a.IsWorking || a.Repeating || a.CooperativeMode || a.CustomName.Contains("Ignore")) continue;
-if (best == null || _aq.Count < least) { best = a; least = _aq.Count; }
-}
-}
-if (count > 0 && best != null)
-{
-best.AddQueueItem(id, (MyFixedPoint)count);
-Log("ZLECAM " + part + " " + count + " w " + best.CustomName);
-busy = true;
-}
-string s = count > 0 && best == null ? ", nie ma wolnej montowni do " + part : busy ? ", zlecone montowni" : ", montownia stoi (brak sztabek albo pradu?)";
-if (_aH.Length == 0 || _aH == ", zlecone montowni") _aH = s;
-}
-void Fill(List<Need> list, ref double kg, ref double m3)
-{
-for (int i = 0; i < list.Count && !_aV; i++)
-{
-var f = Item(list[i].Part).GetItemInfo();
-int n = list[i].Count;
-int fit = (int)Math.Min(n, Math.Min((MaxCargoKg - kg) / f.Mass, (Room - m3) / f.Volume));
-if (fit < n) _aV = true;
-if (fit > 0) Add(list[i], fit, ref kg, ref m3);
-}
-}
-void Charge()
-{
-int full = -1;
-for (int i = 0; i < _g.Count; i++)
-if (Ok(_g[i]) && _g[i].Enabled && (full < 0 || Level(_g[i]) > Level(_g[full]) + (_g[full].ChargeMode == ChargeMode.Auto ? 0.1 : 0))) full = i;
-for (int i = 0; i < _g.Count; i++)
-{
-if (!Ok(_g[i])) continue;
-var m = i != full && !_w && Level(_g[i]) < 0.99 ? ChargeMode.Recharge : ChargeMode.Auto;
-if (_g[i].ChargeMode != m) _g[i].ChargeMode = m;
-}
-}
-static double Level(IMyBatteryBlock b) { return b.MaxStoredPower > 0 ? b.CurrentStoredPower / b.MaxStoredPower : 0; }
-const string LogHead = "=== DZIENNIK DRONA ===";
-const int LogLines = 80;
-readonly List<string> _ar = new List<string>();
-string _bs = "", _a2 = "";
-bool _bt;
-double _bT = -99, _aI = -1, _bu;
-Vector3D _aZ, _bO, _aC;
-double _bM, _bN, _bh, _ak = Tau;
-void OpenLog()
-{
-string t = Me.CustomData ?? "";
-int i = t.IndexOf(LogHead);
-_bs = (i < 0 ? t : t.Substring(0, i)).TrimEnd();
-if (i < 0) return;
-var f = t.Substring(i + LogHead.Length).Split('\n');
-for (int k = 0; k < f.Length; k++) if (f[k].Trim().Length > 0) _ar.Add(f[k].TrimEnd());
-}
-void Log(string s)
-{
-_ar.Add(DateTime.Now.ToString("HH:mm:ss ") + s);
-if (_ar.Count > LogLines) _ar.RemoveRange(0, _ar.Count - LogLines);
-_bt = true;
-}
-void WriteLog()
-{
-_bT = _a; _bt = false;
-Me.CustomData = (_bs.Length > 0 ? _bs + "\n\n" : "") + LogHead + "\n" + string.Join("\n", _ar);
-}
-void Note(string argument)
-{
-if (!string.IsNullOrWhiteSpace(argument)) Log("KOMENDA " + argument.Trim());
-string key = _b + (_b == St.Build ? " " + _r + _u : "") + " ";
-for (int i = 0; i < _c.Length; i++) if (!char.IsDigit(_c[i])) key += _c[i];
-if (_b == St.Docked && _c == "laduje komponenty" && _a2.StartsWith("Docked")) key = _a2;
-if (key != _a2) { _a2 = key; Log(Where()); _aI = -1; }
-bool still = Flying && _b != St.Wait && !(_b == St.Build && _r == Ph.Work) && _j.Length() < 0.15;
-if (!still) _aI = -1;
-else if (_aI < 0) { _aI = _a; _bu = _a + 10; }
-else if (_a > _bu) { _bu = _a + 30; Log("STOI od " + (_a - _aI).ToString("0") + " s: " + Where()); }
-if (_bt && _a - _bT > 5) WriteLog();
-}
-string Where()
-{
-string s = _b + (_c.Length > 0 ? " (" + _c + ")" : "") + (_n ? " czeka" : "");
-double push = 0;
-for (int k = 0; k < 6; k++) push = Math.Max(push, _aK[k]);
-if (_b == St.Build)
-{
-s += " " + _r + " blok " + _u + " " + (_u == _B ? _bi : "") + " komorka " + _S.X + "," + _S.Y + "," + _S.Z + " strona " + _J.X + "," + _J.Y + "," + _J.Z;
-if (_u >= 0) s += " | do celu " + F(_bM) + " w bok " + F(_bN) + " m (osie stacji " + F(_aZ.X) + " " + F(_aZ.Y) + " " + F(_aZ.Z) + ") kat " + Deg(_h, _bO) + " obrot " + Deg(_t, _v);
-s += " | sygnal stacji " + (_a - _aj).ToString("0") + " s temu";
-}
-if (Flying) s += " | v " + F(_j.Length()) + " chce " + F(_aC.Length()) + " m/s ciag " + (push * 100).ToString("0") + "% masa " + (_K / 1000).ToString("0.0") + " t acc " + F(_L) + " silniki " + _ae + "/" + _ac + " gyro " + _U;
-return s;
-}
-static string F(double x) { return x.ToString("0.00"); }
-static string Deg(Vector3D a, Vector3D b) { return (Math.Acos(MathHelper.Clamp(Vector3D.Dot(a, b), -1, 1)) * 180 / Math.PI).ToString("0.0"); }
-void Tell()
-{
-string name = Names[(int)_b];
-var sb = new StringBuilder("SEAI SPAWARKA 1.1\n");
-sb.Append(name);
-if (_c.Length > 0) sb.Append(" (").Append(_c).Append(')');
-sb.Append("\nBateria ").Append((_z * 100).ToString("0")).Append("%  masa ").Append((_K / 1000).ToString("0.0")).Append(" t");
-if (_V) sb.Append("\nDo portu ").Append(Vector3D.Distance(_l, _i.Translation).ToString("0")).Append(" m");
-sb.Append(!Fresh ? "\nBRAK ZGODY PORTU: " + (_a - _aO < 15 ? _bc : "czekam na " + DockChannel + ". Sprawdz Port dla... na PB matki, anteny i wlasciciela PB") : !Open ? "\nPORT ZAJETY ALBO BEZ PRADU" : Barred ? "\nWYLOT Z PORTU ZASLONIETY" : "");
-sb.Append("\nID: ").Append(_d == null ? "brak" : _d.EntityId.ToString()).Append(" / port: ").Append(_m);
-sb.Append("\nDok: ").Append(DockChannel).Append(" / budowa: ").Append(Channel);
-if (_b == St.Build && _n) sb.Append("\nczeka na blok od stacji");
-if (_aa.Length > 0) sb.Append("\nBRAKUJE: ").Append(_aa);
-if (_q || _b == St.Build)
-{
-if (_Y) sb.Append("\nBudowa: stoi ").Append(_an - _bj).Append(" z ").Append(_an);
-if (_b == St.Build) sb.Append("\n").Append(_r == Ph.Go ? "leci do: " : _r == Ph.In ? "podchodzi do: " : _r == Ph.Work ? "spawa: " : "odsuwa sie, ").Append(_bi);
-sb.Append("\nLadunek ").Append((Cargo() * 100).ToString("0")).Append('%');
-}
-sb.Append("\n\nKomendy: start wylot dock stop reset\nCzas ").Append(Runtime.LastRunTimeMs.ToString("0.00")).Append(" ms, instr. ").Append(Runtime.CurrentInstructionCount);
-_by = sb.ToString();
-try { Draw(); } catch (Exception) { _G = null; }
-string hud = "Dron: " + name + (_b == St.Dead ? ": " + _c : "") + (_b != St.Docked && _z < 0.1 ? " SOS MALO PRADU" : "");
-for (int i = 0; i < _D.Count; i++) if (Ok(_D[i]) && _D[i].HudText != hud) _D[i].HudText = hud;
-}
-enum Mood { None, Work, Ready, Rest, Wait, Broken }
-Mood _bv;
-int _bU;
-double _bS = -99, _bV, _bW = -99;
-bool Broken { get { return _aa.Length > 0 || !Ok(_e) || !Ok(_d) || _U == 0 || _aL || _ae < _ac; } }
-Mood Feel()
-{
-if (_b == St.Dead || Broken || !Welder()) return Mood.Broken;
-bool wait;
-if (_b == St.Docked)
-{
-bool easy = _c.Length == 0 || _c == "laduje komponenty" || _c == "bateria sie laduje" && _aJ > 0.0005;
-wait = _a - _bS < 4 || (_q || _w) && !easy;
-}
-else wait = Flying && (_b == St.Wait ? _c.Length > 0 : _n || _F || _z < HomeCharge);
-if (wait) _bW = _a; else _bV = _a;
-if (_a - _bV > 5 || _bv == Mood.Wait && _a - _bW < 4) return Mood.Wait;
-return Flying ? Mood.Work : _b == St.Docked && _aY ? Mood.Ready : Mood.Rest;
-}
-void Light(Mood m)
-{
-if (m == _bv && _Z.Count == _bU) return;
-_bv = m; _bU = _Z.Count;
-for (int i = 0; i < _Z.Count; i++)
-{
-var l = _Z[i];
-if (!Ok(l)) continue;
-l.Enabled = true;
-l.Color = m == Mood.Broken ? Red : m == Mood.Wait ? Yellow : m == Mood.Rest ? Blue : Green;
-l.BlinkIntervalSeconds = m == Mood.Broken ? 0.5f : m == Mood.Wait ? 1.5f : m == Mood.Ready ? 3 : 0;
-l.BlinkLength = 50;
-}
-}
-IMyTextSurface _G;
-string _bX = "";
-double _bY = -99;
-bool _bw;
-static readonly Color Green = new Color(50, 220, 90), Blue = new Color(60, 160, 255), Yellow = new Color(255, 200, 30),
-Red = new Color(255, 50, 40), Gray = new Color(130, 130, 130), Dark = new Color(45, 45, 45);
-void Draw()
-{
-if (_G == null) return;
-bool broken = Broken;
-bool load = _b == St.Docked && _aJ > 0.0005, leave = _b == St.Undock || _b == St.Dock && _F;
-int sig = !Fresh ? 0 : Open && !Barred ? 2 : 1;
-float built = _b == St.Build && _an > 0 ? (_an - _bj) / (float)_an : 0;
-string pct = (_z * 100).ToString("0") + "%", now = _b + pct + broken + _n + load + leave + sig + (_b == St.Build ? built.ToString("0.00") + (_r == Ph.Work) : "");
-if (now == _bX && _a - _bY < 10) return;
-_bX = now; _bY = _a; _bw = !_bw;
-Vector2 size = _G.SurfaceSize, o = (_G.TextureSize - size) / 2;
-float w = size.X, h = size.Y;
-using (var f = _G.DrawFrame())
-{
-if (_bw) f.Add(new MySprite());
-float cy = o.Y + h * 0.33f, u = Math.Min(h * 0.5f, w * 0.27f);
-if (_b == St.Dead) Alarm(f, o.X + w * 0.38f, cy, h * 0.6f, Red);
-else
-{
-Color c = broken ? Red : _b == St.Docked ? Green : _b == St.Idle ? Gray : _n ? Yellow : Blue;
-float x = o.X + w * (_b == St.Docked ? 0.13f : 0.38f) + u / 2, mid = o.X + w * 0.25f;
-Box(f, "SquareSimple", o.X + w * 0.05f, cy, w * 0.07f, h * 0.6f, Gray);
-Box(f, "SquareSimple", o.X + w * 0.1f, cy, w * 0.04f, h * 0.2f, Gray);
-Box(f, "SquareSimple", x, cy, u, u, c);
-if (broken) Alarm(f, x, cy, u * 0.85f, Color.Black);
-else if (_b == St.Docked)
-{
-Box(f, "SquareSimple", x - u * 0.17f, cy + u * 0.1f, u * 0.14f, u * 0.38f, Color.Black, -Math.PI / 4);
-Box(f, "SquareSimple", x + u * 0.1f, cy, u * 0.14f, u * 0.68f, Color.Black, Math.PI / 4);
-}
-if (_b == St.Docked) { }
-else if (_b == St.Idle) Box(f, "SquareSimple", mid, cy, u * 0.36f, u * 0.36f, c);
-else if (_n)
-{
-Box(f, "SquareSimple", mid - u * 0.14f, cy, u * 0.15f, u * 0.6f, c);
-Box(f, "SquareSimple", mid + u * 0.14f, cy, u * 0.15f, u * 0.6f, c);
-}
-else if (_b == St.Build)
-{
-float k = u * 0.6f, done = k * built;
-Box(f, "SquareSimple", mid, cy, k, k, Gray);
-if (done > 1) Box(f, "SquareSimple", mid, cy + (k - done) / 2, k, done, _r == Ph.Work ? Yellow : Green);
-}
-else Box(f, "Triangle", mid, cy, u * 0.8f, u * 0.55f, c, leave ? Math.PI / 2 : -Math.PI / 2);
-}
-float bx = o.X + w * 0.85f, by = o.Y + h * 0.6f, b = w * 0.065f;
-for (int i = 0; i < 3; i++)
-{
-float bh = h * (0.18f + 0.16f * i);
-Box(f, "SquareSimple", bx + (i - 1) * b * 1.4f, by - bh / 2, b, bh, sig == 0 ? Gray : sig == 1 ? Yellow : Green);
-}
-if (sig == 0)
-{
-Box(f, "SquareSimple", bx, by - h * 0.25f, b * 0.8f, h * 0.5f, Red, Math.PI / 4);
-Box(f, "SquareSimple", bx, by - h * 0.25f, b * 0.8f, h * 0.5f, Red, -Math.PI / 4);
-}
-float ty = o.Y + h * 0.83f, th = h * 0.28f, tw = w * 0.45f, tx = o.X + w * 0.03f, e = h * 0.025f;
-Color q = _z >= ReadyCharge ? Green : _z >= HomeCharge ? Yellow : Red;
-Box(f, "SquareSimple", tx + tw / 2, ty, tw, th, Gray);
-Box(f, "SquareSimple", tx + tw + w * 0.015f, ty, w * 0.03f, th * 0.45f, Gray);
-Box(f, "SquareSimple", tx + tw / 2, ty, tw - 2 * e, th - 2 * e, Dark);
-float fill = (tw - 4 * e) * (float)MathHelper.Clamp(_z, 0, 1);
-if (fill > 1) Box(f, "SquareSimple", tx + 2 * e + fill / 2, ty, fill, th - 4 * e, q);
-if (load) Box(f, "IconEnergy", tx + tw / 2, ty, th * 0.95f, th * 0.95f, Color.White);
-Vector2 one = _G.MeasureStringInPixels(new StringBuilder(pct), "White", 1f);
-if (one.X > 0 && one.Y > 0)
-{
-float sc = Math.Min(w * 0.42f / one.X, h * 0.38f / one.Y);
-f.Add(new MySprite(SpriteType.TEXT, pct, new Vector2(o.X + w * 0.98f, ty - one.Y * sc / 2), null, q, "White", TextAlignment.RIGHT, sc));
-}
-}
-}
-void Alarm(MySpriteDrawFrame f, float x, float y, float size, Color c)
-{
-Color ink = c == Color.Black ? Yellow : Color.Black;
-Box(f, "Triangle", x, y, size * 1.1f, size, c);
-Box(f, "SquareSimple", x, y + size * 0.05f, size * 0.12f, size * 0.32f, ink);
-Box(f, "SquareSimple", x, y + size * 0.37f, size * 0.12f, size * 0.12f, ink);
-}
-void Box(MySpriteDrawFrame f, string sprite, float x, float y, float w, float h, Color c, double rot = 0)
-{
-f.Add(new MySprite(SpriteType.TEXTURE, sprite, new Vector2(x, y), new Vector2(w, h), c, null, TextAlignment.CENTER, (float)rot));
-}
+enum St{Idle,Docked,Undock,Wait,Home,Dock,Dead,Build}static readonly string[]Names={"STOI","W PORCIE","ODLATUJE","CZEKA OBOK","WRACA","DOKUJE","AWARIA","BUDUJE"}
+;const double WattPerNewton=13.9;const double Kick=0.3;const double LaneTau=0.4;const double Tau=0.8;readonly List<IMyTerminalBlock>_aH=new List<IMyTerminalBlock>();
+readonly List<IMyThrust>_n=new List<IMyThrust>();readonly List<IMyGyro>_H=new List<IMyGyro>();readonly List<IMyBatteryBlock>_j=new List<IMyBatteryBlock>();
+readonly List<IMyRadioAntenna>_C=new List<IMyRadioAntenna>();readonly List<IMyBeacon>_aI=new List<IMyBeacon>();readonly List<IMyInteriorLight>_an=new
+List<IMyInteriorLight>();readonly List<IMyShipWelder>_p=new List<IMyShipWelder>();IMyRemoteControl _f;IMyShipConnector _d;readonly IMyMessageProvider _aZ;
+St _b=St.Idle,_bT=St.Dead;bool _y;string _c="",_ao="",_br="";double _I,_a,_U,_bU=-99,_bV=-99,_bW=-99;int _aJ,_ap;Vector3D
+_k,_m,_g,_A;double _V=6000,_aK=6000;double _W,_D,_aL,_a0;readonly Vector3D[]_L=new Vector3D[6];readonly double[]_aq=new double[6],_a1=new double[6];
+int _ar,_af;bool _a2;MatrixD _l;Vector3D _a3,_ag,_t,_aa,_aM;double _X,_ah=-99;bool _Q,_a4,_bs,_bt;bool noPort;long _ai;readonly
+Dictionary<long,Vector3D>_E=new Dictionary<long,Vector3D>();int _cv;double _aj=-1,_bu;bool _bv=true;bool _aN,_J;double _bX=1e9,_bw=-1e9;long
+_q,_bx,_M;string _by="";double _a5=-99;bool _a6;double _bY=-99,_aO=-1,_a7,_bZ,_aP,_as;bool _bz,_o;bool _N,_bA,_a8;public
+Program(){_aZ=IGC.UnicastListener;Scan();string old=Storage??"";int own=old.LastIndexOf('@');bool alien=old.Length>0&&(own<0||old.Substring(own+1)!=Me.EntityId.ToString());
+var a=(alien?"":own>=0?old.Substring(0,own):old).Split('|');_b0=IGC.RegisterBroadcastListener(Channel+".job");_b1=IGC.RegisterBroadcastListener(DockChannel+".fix");_at=(int)(DateTime.Now.Ticks%1000000007);_r=_i=_au=false;Setup(false);if(a.Length>1)long.TryParse(a[1],out _M);double kg;if(a.Length>2&&double.TryParse(a[2],out kg)&&kg>1000)_V=_aK=kg;for(int i=3;i+3<a.Length;
+i+=i==3?5:4){long id;double x,y,z;if(!long.TryParse(a[i],out id)||id==0||!double.TryParse(a[i+1],out x)||!double.TryParse(a[i+2],out y)||!double.TryParse(a[i+3],
+out z))continue;var up=new Vector3D(x,y,z)/1e4;if(up.LengthSquared()<0.5)continue;_E[id]=up;if(i==3)_ai=id;}if(a.Length>7)long.TryParse(a[7],out _q);if
+(_d!=null&&_d.Status==MyShipConnectorStatus.Connected)Enter(St.Docked);else Enter(St.Idle);_bz=Attached;OpenLog();Log("--- start skryptu, zapisany stan "
++a[0]+(alien?"pominiety, jest z innego drona (blueprint)":""));if(alien)Save();Runtime.UpdateFrequency=UpdateFrequency.Update10;}public void Save(){Storage=((int)(_J
+?St.Dock:_b)+(_r?100:0)+(_b==St.Build&&_u==Ph.Go?200:0)+(_i&&_b==St.Build||_au?400:0))+"|"+_M+"|"+Math.Round(_aK)+"|"+Seat(_ai)+"|"+_q;foreach
+(var k in _E.Keys)if(k!=_ai)Storage+="|"+Seat(k);Storage+="@"+Me.EntityId;}long SeatNo(int n){foreach(var k in _E.Keys)if(n-- ==0)return k;return 0;}string
+Seat(long id){Vector3D u;_E.TryGetValue(id,out u);return id+"|"+Math.Round(u.X*1e4)+"|"+Math.Round(u.Y*1e4)+"|"+Math.Round(u.Z*1e4);}void Setup(bool lane){for
+(int i=0;i<_aH.Count;i++){var b=_aH[i];if(!b.IsSameConstructAs(Me))continue;b.ShowOnHUD=false;if(b is IMyReflectorLight)((IMyReflectorLight)b).Enabled=false;else
+if(b is IMyBatteryBlock||b is IMyReactor)((IMyFunctionalBlock)b).Enabled=true;}for(int i=0;i<_C.Count;i++){_C[i].Enabled=true;_C[i].EnableBroadcasting=!Attached;
+_C[i].Radius=AntennaRange;}if(Ok(_f))_f.SetAutoPilotEnabled(false);for(int i=0;i<_aI.Count;i++){_aI[i].Enabled=BeaconRange>0;if(BeaconRange>0)_aI[i].Radius
+=BeaconRange;}_O=Me.SurfaceCount>0?Me.GetSurface(0):null;if(_O!=null){_O.ContentType=ContentType.SCRIPT;_O.Script="";_O.ScriptBackgroundColor=Color.Black;
+}for(int i=0;i<_H.Count;i++)_H[i].GyroPower=1;for(int i=0;i<_p.Count;i++)_p[i].Enabled=false;if(_d!=null){_d.Enabled=!lane;_d.ThrowOut=
+false;_d.CollectAll=false;}}public void Main(string argument,UpdateType updateSource){try{Run(argument);}catch(Exception e){Release(true);Light(Mood.Broken);Log("BLAD SKRYPTU: "
++e);WriteLog();throw;}}void Run(string argument){_bB+=Runtime.TimeSinceLastRun.TotalSeconds;if(_bC&&++_cw%3!=0&&!_aZ.HasPendingMessage&&string.IsNullOrWhiteSpace(argument))
+{Echo(_br);return;}_I=_bB;_bB=0;_a+=_I;Listen();ListenJob();if(_Q)_au=!Attached&&(_au||_i&&_b==St.Build)&&Vector3D.Distance(_k,_t)<_X
++Clearance-4;Remind();AskTurn();if(_a-_bU>10)Scan();bool held=Attached;if(_bz&&!held){_V=_aK;_as=_a+0.2;}_bz=held;bool weigh=_as>0&&_a>=_as;if
+(weigh)_as=0;bool sec=weigh||_a-_bV>=1;if(sec){_bV=_a;Slow();}if(sec||_y||_b!=St.Docked&&_b!=St.Idle)Measure();Seat(held);if(!string.IsNullOrWhiteSpace(argument))
+Command(argument.Trim().ToLower());if(Flying)Watch();Step();Magnet();if(sec||_b!=_b2)Radio();Note(argument);bool way=_b==St.Undock||_b==St.Dock||_J,fixing
+=_i&&(_b==St.Build||_b==St.Wait)||_au&&_b==St.Home,ask=_y||way||fixing||_b==St.Home;if(_d!=null&&(_b!=_bT||_a-_bW>=(ask?1:4))){_bW=_a;
+_bT=_b;long here=Mate(),port=here!=0?here:_q!=0?_q:_ai;IGC.SendBroadcastMessage(DockChannel+".dron",new MyTuple<long,long,long,int>(_d.EntityId,here
+!=0&&here!=_q?-1:Lone?0:_M,port,(ask?1:0)+(way?2:0)+(fixing?16:0)+(here==0&&port!=0&&_E.ContainsKey(port)?4:0)));if(_E.Count>0&&!way&&(here==0||here
+==_q))IGC.SendBroadcastMessage(DockChannel+".dron",new MyTuple<long,long,long,int>(_d.EntityId,_M,SeatNo(_cv++ %_E.Count),8));}if(sec){Tell();Light(Feel());
+}Echo(_br);_bC=(_b==St.Dock||_b==St.Undock)&&(!_Q||Out()<15);Runtime.UpdateFrequency=_bC?UpdateFrequency.Update1:_b==St.Idle||_b==St.Docked&&!_y
+&&(!_r||!_av||_c.StartsWith("dyzur"))?UpdateFrequency.Update100:UpdateFrequency.Update10;}void Radio(){_b2=_b;bool on=_b!=St.Docked||_y;double
+r=AntennaRange;if(_b!=St.Dead&&_Q&&_a-_ah<10){r=Vector3D.Distance(_k,_t)+_X;if(!_i&&(_b==St.Build||_b==St.Wait&&_r))r=_P&&_a-_F<10
+?Math.Max(r,Vector3D.Distance(_k,_ab)+_Y):AntennaRange;r=Math.Min(AntennaRange,Math.Ceiling((r+AntennaSpare)/100)*100);}for(int i=0;i<_C.Count;i++){var a
+=_C[i];if(!Ok(a))continue;if(a.EnableBroadcasting!=on)a.EnableBroadcasting=on;if(!on||r<=a.Radius+1&&(r>=a.Radius-1||_a-_b3<5))continue;a.Radius=(float)r;
+_b3=_a;}}St _b2=St.Idle;double _b3=-99;bool _bC;int _cw;double _bB;bool Flying{get{return _b==St.Undock||_b==St.Wait||_b==St.Home||_b==St.Dock
+||_b==St.Build;}}static bool Ok(IMyTerminalBlock b){return b!=null&&!b.Closed&&b.IsFunctional;}void Enter(St s){if(!Flying)_bZ=_a;_aN=s==St.Home;_J=_aN
+&&(_J||_b==St.Undock||_b==St.Dock);_aj=-1;_b=s;_U=_a;_N=false;_a7=0;_aO=-1;_aP=0;_a8=_a6=false;if(s!=St.Docked)_y=false;if(Ok(_d)
+&&_d.ThrowOut)_d.ThrowOut=false;Release(s!=St.Docked);if(s==St.Build){_u=Ph.Go;_aw=_ax=_a;_z=-1;_R=0;_aQ=false;_a9=0;_ba=_a;}if(s==St.Docked)
+{_bb=_a;_ak=-99;_bD=0;_bc=false;}if(Flying&&Ok(_f)){_f.SetAutoPilotEnabled(false);_f.DampenersOverride=false;}if(s==St.Docked)_aJ=0;Save();}void
+Release(bool on){_aR=0;_ac.Clear();_bd=float.NaN;for(int i=0;i<_n.Count;i++)if(!_n[i].Closed){_n[i].ThrustOverridePercentage=0;_n[i].Enabled=on;}for(int
+i=0;i<_H.Count;i++)if(!_H[i].Closed){var g=_H[i];g.Pitch=g.Yaw=g.Roll=0;g.GyroOverride=false;g.Enabled=on;}for(int i=0;i<_p.Count;i++)if(Ok(_p[i]))
+_p[i].Enabled=false;if(on)for(int i=0;i<_j.Count;i++)if(Ok(_j[i]))_j[i].ChargeMode=ChargeMode.Auto;if(Ok(_f))_f.DampenersOverride=true;}void Command(string
+c){if(c=="start"){if(_b!=St.Docked&&_b!=St.Wait&&_b!=St.Build){_c="start dziala z portu albo obok bazy";return;}_r=true;_e="";_c="";_ax=_a;Save();
+}else if(c=="reset"){_at++;Say(false,-1,9);Say(true,-1,9);_c="stacja i baza zapomnialy zgloszone bloki";}else if(c=="wylot"){_r=false;if(_b!=St.Docked)
+{_c="wylot dziala tylko z portu";return;}string no=NotReady();if(no!=null){_c=no;return;}_y=true;}else if(c=="dock"){_y=_r=false;if(_b==St.Build)
+{_e="rozkaz";Save();return;}if(Attached){if(_b!=St.Docked){_c="";Enter(St.Docked);}return;}_c="rozkaz";_aJ=0;_bY=_a;Enter(St.Home);}else if(c=="stop")
+{_y=_r=false;_c="stop";if(Attached){if(_b!=St.Docked)Enter(St.Docked);}else if(Ok(_f))Enter(St.Idle);else{_c="hamuje bez Remote Control, zabierz mnie";
+if(_b!=St.Dead)Enter(St.Dead);}}else _c="nie znam: "+c;}string NotReady(){return _ao.Length>0?"brakuje: "+_ao:!Ok(_f)?"Remote Control uszkodzony":_aL
+<=0?"baterie wylaczone":_af==0?"gyro uszkodzone":_ar<_ap||_a2?"uszkodzony silnik":_D<ReadyCharge?"bateria sie laduje":null;}bool Lone{get{return
+!Attached&&(_M==0&&!_J&&_b!=St.Dock&&_b!=St.Undock||_b==St.Home&&!_J&&_a-_ah>10&&_a-_bY>10);}}void Listen(){long here=Flying?0:Mate();while(_aZ.HasPendingMessage)
+{var m=_aZ.AcceptMessage();if(m.Tag!=DockChannel+".port")continue;if(!(m.Data is MyTuple<MatrixD,Vector3D,Vector3D,Vector3D,double,MyTuple<bool,bool,long,long,long,
+Vector3D>>)){_by="odebrane dane sa w innym formacie, skrypt nadawcy jest z innej wersji";_a5=_a;continue;}var d=(MyTuple<MatrixD,Vector3D,Vector3D,Vector3D,
+double,MyTuple<bool,bool,long,long,long,Vector3D>>)m.Data;long id=d.Item6.Item3;long host=d.Item6.Item5;if(host<=0||host==Me.EntityId||m.Source!=host)continue;if(here!=0?id!=here:d.Item6.Item5!=_M&&!Lone){_by=here!=0?"slysze baze, czekam, az wybierze ten connector"
+:"slysze inna baze niz moja, dock poprosi ja o port";_a5=_a;continue;}if(id==0){noPort=true;_a4=_bs=false;_by="matka nie ma wolnego portu";_a5=_a;continue;}if((_b==St.Dock||_b==St.Undock||_J)&&_q!=0&&id!=_q){if(_aj<0||_a-_bu>
+3)_aj=_a;_bu=_a;_a4=_bs=false;continue;}noPort=false;_aj=-1;bool changed=_M!=host||_q!=id;_M=host;_l=d.Item1;_a3=d.Item2;_ag
+=d.Item3;_t=d.Item4;_X=d.Item5;_a4=d.Item6.Item1;_bs=d.Item6.Item2;_q=id;_bx=d.Item6.Item4;_bX=d.Item6.Item6.X;_bw=d.Item6.Item6.Y;_ah=_a;
+_Q=true;_bt=true;_a5=-99;if(changed)Save();}if(_aj>=0&&_a-_aj>15&&_a-_bu<3&&_a-_ah>LostAfter&&!Attached&&(_b==St.Dock||_b==St.Undock||_J)){_aj=-1;_c="moj port zniknal, zabierz mnie";
+Enter(St.Dead);}if(_Q&&!_bt&&_I>0){if(!Fresh)_ag=Vector3D.Zero;Vector3D step=PointV(_t)*_I,p=_l.Translation;double w=_ag.Length();if(w>1e-6)
+{MatrixD r=MatrixD.CreateFromAxisAngle(_ag/w,w*_I);_l=MatrixD.CreateWorld(p,Vector3D.TransformNormal(_l.Forward,r),Vector3D.TransformNormal(_l.Up,r));
+}_l.Translation=p+_a3*_I;_t+=step;}_bt=false;}void Seat(bool held){if(!held){_bv=true;return;}if(!_bv||!Ok(_f)||!Fresh||_q==0||Mate()!=_q)
+return;_bv=false;MatrixD m=_d.OtherConnector.WorldMatrix;_ai=_q;if(_E.Count>9&&!_E.ContainsKey(_ai))_E.Remove(SeatNo(0));_E[_ai]=Vector3D.TransformNormal(Perp(_A,
+m.Forward),MatrixD.Transpose(m));Save();}bool InLane(){double d=Out();return d>0&&d<StandDist()-1&&(_k-_l.Translation-_l.Forward*d).Length()<2.5;}long Mate()
+{return Ok(_d)&&_d.Status==MyShipConnectorStatus.Connected?Other():0;}bool Attached{get{return _d!=null&&!_d.Closed&&_d.Status==MyShipConnectorStatus.Connected;
+}}long Other(){var o=_d.OtherConnector;return o!=null?o.EntityId:0;}const double LostAfter=30;bool Fresh{get{return _Q&&!noPort&&_a-_ah<3;}}bool Steady{get{return
+Fresh&&_a4&&_ag.Length()<0.005;}}bool Open{get{return _bs&&(_bx==0||_d!=null&&_bx==_d.EntityId);}}bool Barred{get{return _bw>0;}}double Out(){return
+Vector3D.Dot(_k-_l.Translation,_l.Forward);}void Lost(){Drive((_Q&&_a-_ah<LostAfter?_a3:Vector3D.Zero)-_m);Aim(_g,Vector3D.Zero);}Vector3D PointV(Vector3D
+p){return _a3+_ag.Cross(p-_l.Translation);}double StandDist(){Vector3D o=_l.Translation-_t;double r=_X+Clearance+7,b=Vector3D.Dot(o,_l.Forward),
+s=b*b-o.LengthSquared()+r*r;return Math.Max(StandOff,s>0?-b+Math.Sqrt(s):0);}void Scan(){_bU=_a;_aR=0;_ac.Clear();_n.Clear();_H.Clear();_j.Clear();
+_C.Clear();_aI.Clear();_p.Clear();_an.Clear();_f=null;_d=null;GridTerminalSystem.GetBlocks(_aH);for(int i=0;i<_aH.Count;i++){var b=_aH[i];
+if(!b.IsSameConstructAs(Me))continue;if(b is IMyThrust)_n.Add((IMyThrust)b);else if(b is IMyGyro)_H.Add((IMyGyro)b);else if(b is IMyBatteryBlock)_j.Add((IMyBatteryBlock)b);
+else if(b is IMyRadioAntenna)_C.Add((IMyRadioAntenna)b);else if(b is IMyBeacon)_aI.Add((IMyBeacon)b);else if(b is IMyShipWelder)_p.Add((IMyShipWelder)b);
+else if(b is IMyInteriorLight){if(!b.CustomName.Contains("Ignore"))_an.Add((IMyInteriorLight)b);}else if(b is IMyRemoteControl)_f=(IMyRemoteControl)b;else if
+(b is IMyShipConnector)_d=(IMyShipConnector)b;}if(_n.Count>_ap)_ap=_n.Count;_ao=(_f==null?"Remote Control, ":"")+(_d==null?"connector, "
+:"")+(_n.Count==0?"silniki, ":"")+(_H.Count==0?"gyro, ":"")+(_j.Count==0?"bateria, ":"")+(_C.Count==0?"antena, ":"")+(_p.Count==0?"spawarka, ":
+"");}void Slow(){double max=0,now=0;_aL=_a0=0;for(int i=0;i<_j.Count;i++)if(Ok(_j[i])&&_j[i].Enabled){now+=_j[i].CurrentStoredPower;max+=_j[i].MaxStoredPower;
+_aL+=_j[i].MaxOutput;double io=_j[i].CurrentInput-_j[i].CurrentOutput;_a0+=io>0?io*0.8:io;}_D=max>0?now/max:0;if(Ok(_f)&&_as<=0)_V=Math.Max(1,
+_f.CalculateShipMass().PhysicalMass);if(Mate()==0&&_as<=0){if(Ok(_f))_aK=_V;else _V=_aK;}if(_b==St.Docked)Charge();}void Measure(){bool rc=Ok(_f);
+MatrixD m=rc?_f.WorldMatrix:Me.WorldMatrix;_k=rc?_f.CenterOfMass:Me.GetPosition();_m=rc?_f.GetShipVelocities().LinearVelocity:(Vector3D)Me.CubeGrid.LinearVelocity;
+_g=Ok(_d)?_d.WorldMatrix.Forward:m.Backward;_A=Perp(m.Up,_g);_L[0]=m.Right;_L[1]=m.Left;_L[2]=m.Up;_L[3]=m.Down;_L[4]=m.Backward;_L[5]=m.Forward;
+if(_a>=_aR)Thrusters();double low=double.MaxValue;for(int k=0;k<6;k++)low=Math.Min(low,_aq[k]);_a2=low<1;_W=low*MaxPush/_V;}double _aR;readonly List<int>
+_be=new List<int>();readonly List<float>_ac=new List<float>();float _bd=float.NaN,_b4,_b5;void Thrusters(){_aR=_a+0.5;_bd=float.NaN;for(int k=0;k<6;k++)_aq[k]
+=0;_ar=0;_af=0;_be.Clear();_ac.Clear();for(int i=0;i<_n.Count;i++){if(!Ok(_n[i])){_be.Add(0);_ac.Add(0);continue;}int side=Side(_n[i]);_be.Add(side);
+_ac.Add(_n[i].ThrustOverridePercentage);if(Usable(_n[i])){_ar++;_aq[side]+=_n[i].MaxEffectiveThrust;}}for(int i=0;i<_H.Count;i++)if(Usable(_H[i]))
+_af++;}bool Usable(IMyTerminalBlock b){return Ok(b)&&(!Flying||_a-_bZ<1||b.IsWorking);}int Side(IMyThrust t){Vector3D d=t.WorldMatrix.Backward;for(int k=0;
+k<5;k++)if(Vector3D.Dot(d,_L[k])>0.7)return k;return 5;}void Watch(){if(!Ok(_f)||_af==0||_a2){if(Mate()!=0){_c="awaria przed odpieciem, zostaje";Enter(St.Docked);
+return;}_c=!Ok(_f)?"brak Remote Control, zabierz mnie":_af==0?"gyro zniszczone, zabierz mnie":"brak ciagu w jedna strone, zabierz mnie";Enter(St.Dead);return;
+}Vector2 r=_f.RotationIndicator;if(_f.IsUnderControl&&(_f.MoveIndicator.LengthSquared()>0.01f||r.LengthSquared()>0.01f||Math.Abs(_f.RollIndicator)>0.01f)){_c
+="przejales stery";_r=false;Enter(St.Idle);return;}if((_b==St.Home||_o)&&_D<SosCharge){_c="malo pradu, zabierz mnie";Enter(St.Dead);return;}if(_b!=
+St.Wait&&_b!=St.Build)return;string home=_D<HomeCharge?"malo pradu":_ar<_ap?"uszkodzony silnik":null;if(home==null&&_b==St.Build)home=!Welder()
+?"uszkodzona spawarka":_a-Math.Max(_F,0)>20?_i?"nie slysze statku do naprawy":"nie slysze stacji budowy":null;if(home!=null){if(_b==St.Build){if(_e.Length
+==0)_e=home;}else{_c=home;Enter(St.Home);}}}void Step(){_o=_b==St.Wait;_ay=Tau;switch(_b){case St.Build:if(Attached){_c="";Enter(St.Docked);break;}Build();
+break;case St.Idle:if(Ok(_d)&&_d.Status==MyShipConnectorStatus.Connected){_c="";Enter(St.Docked);}break;case St.Docked:if(!Ok(_d)||_d.Status!=MyShipConnectorStatus.Connected)
+{_c="odpiety recznie";Enter(St.Idle);break;}if(!_bc){if(_a>=_bf){_bf=_a+0.5;_bc=!Scrap();}if(!_bc)break;}if(_r&&!_y&&_a>=_bD){_bg
+=false;Load();_bD=_bg?0:_a+0.9;}if(!_y)break;string no=NotReady();if(no!=null){_c=no;_y=false;break;}if(!Steady||_q!=Mate()){_o=true;
+_c=Fresh?"czekam, az baza przestanie sie obracac":"brak sygnalu bazy";break;}if(!Open||Barred){_o=true;_c=Open?"czekam: wylot z portu zasloniety":"czekam: port bez pradu";
+break;}_c="";KeepRoll();Enter(St.Undock);break;case St.Undock:if(Attached){if(!Steady||!Open||Barred){Enter(St.Docked);_y=true;break;}_aR=0;Slow();Measure();
+string bad=NotReady();if(bad!=null){_c=bad;Enter(St.Docked);break;}_d.Disconnect();break;}if(Corridor(true)){_aM=_k-_t;Enter(St.Wait);}break;case St.Wait:
+if(Attached){_c="";Enter(St.Docked);break;}if(_al&&Dump())break;if(_r&&_a-_U>0.1){string bad2=Blocked();if(bad2==null&&_i&&!Steady)bad2="czekam, az statek stanie";
+if(bad2==null){_c=_e="";Enter(St.Build);break;}_c=bad2;if(_a-_U>30){Enter(St.Home);break;}}if(!Fresh){Lost();break;}double min=_X+Clearance+7,now=_aM.Length();
+if(now>1&&now<min)_aM*=min/now;GoTo(_t+_aM,PointV(_t));Aim(_g,Vector3D.Zero);break;case St.Home:if(Attached){_c="";Enter(St.Docked);break;}if(!Ok(_d))
+{_c="connector uszkodzony, nie zadokuje";Enter(St.Idle);break;}if(_aJ>=MaxTries){_c="nie moge zadokowac, zabierz mnie";Enter(St.Dead);break;}if(!Fresh){Lost();
+_o=true;_c="czekam na sygnal portu";break;}if(_aN){_aN=_J=false;Save();if(InLane()){KeepRoll();Enter(St.Dock);_N=true;break;}}if(_c.StartsWith("czekam"))
+_c="";Vector3D f=_l.Forward,q=_l.Translation+f*StandDist(),qv=PointV(q);GoTo(q,qv);Aim(-f,Vector3D.Zero);if(Vector3D.Distance(_k,q)>1.5||(_m-qv).Length()
+>0.3||Vector3D.Dot(_g,f)>-0.998)break;if(!Open||Barred){_o=true;_c=Open?"czekam: wylot z portu zasloniety":"czekam: port zajety albo bez pradu";break;}if(!Steady)
+{_o=true;_c="czekam, az baza przestanie sie obracac";break;}KeepRoll();if(_E.ContainsKey(_q))_aa=_E[_q];else _aa=Math.Abs(_aa.X)
+>Math.Abs(_aa.Y)?new Vector3D(Math.Sign(_aa.X),0,0):new Vector3D(0,_aa.Y<0?-1:1,0);Enter(St.Dock);break;case St.Dead:if(Mate()!=0){_c="";Enter(St.Docked);
+break;}if(!Ok(_f)){Drive(-_m);_bA=true;}else if(_bA){_bA=false;Release(true);}break;case St.Dock:if(!Ok(_d))GiveUp("connector uszkodzony, odlatuje");
+else if(_d.Status==MyShipConnectorStatus.Connected){if(Mate()==_q){_c="";Enter(St.Docked);break;}_d.Disconnect();GiveUp("to nie moj port, odlatuje");}
+if(!Fresh)GiveUp("zgubiony sygnal portu, odlatuje");else if(!Open)GiveUp("port zajety albo bez pradu, odlatuje");else if(_bX<Out())GiveUp("cos stoi przed portem, odlatuje");
+else if(!Steady)GiveUp("baza sie rusza, odlatuje");bool near=!_N&&_d.Status==MyShipConnectorStatus.Connectable;long o=near?Other():0;if(o!=0&&o!=_q){GiveUp("to nie moj port, odlatuje");
+near=false;}if(!near)_aO=-1;else if(_aO<0)_aO=_a;if(Corridor(_N)&&_N){Enter(St.Home);_aN=_J=false;Save();break;}if(near&&!_N&&(_a6||_a-_aO
+>3))_d.Connect();break;}}void Magnet(){if(!Ok(_d)||Attached)return;bool on=!(_b==St.Undock||_b==St.Dock&&_N||_J)||_Q&&Vector3D.Dot(_d.GetPosition()
++_g*ConnectorFace-_l.Translation,_l.Forward)>6;if(_d.Enabled!=on)_d.Enabled=on;}void GiveUp(string why){if(_N)return;_N=true;_U=_a;_aJ++;_c
+=why;}void KeepRoll(){_aa=Vector3D.TransformNormal(Perp(_A,_l.Forward),MatrixD.Transpose(_l));}bool Corridor(bool leave){Vector3D f=_l.Forward,up=Perp(Vector3D.TransformNormal(_aa,
+_l),f);Vector3D c=Ok(_d)?_d.GetPosition()+_g*ConnectorFace-_k:_g*2;Vector3D goal=_l.Translation+f*Vector3D.Dot(c,_g)-up*Vector3D.Dot(c,_A)+f.Cross(up)*
+Vector3D.Dot(c,_g.Cross(_A));Vector3D x=_k-goal,u=_m-PointV(goal);double d=Vector3D.Dot(x,f);bool near=!leave&&d<6;if(near)_ay=LaneTau;Vector3D lat=x-f*d,side=lat
+*(near?-0.8:-0.4);double off=lat.Length(),l=side.Length(),lean=Vector3D.Dot(_g,-f),want;if(l>1)side/=l;Aim(-f,up);if(leave){if(_a-_ah>LostAfter){_o=true;_c
+="czekam na sygnal portu";Drive(-_m);return false;}if(_bw>Out()){_o=true;_c="czekam: droga od portu zaslonieta";Drive(side-u);return false;}if(_c.StartsWith("czekam"))
+_c="";want=d<3?1.5:CorridorSpeed;Drive(f*Math.Min(want,0.6+_W*(_a-_U))+side-u);return Vector3D.Dot(_k-_l.Translation,f)>StandDist()-1;}want=-Math.Min(CorridorSpeed,
+Math.Sqrt(DockSpeed*DockSpeed+2*Math.Min(0.15,0.2*_W)*Math.Max(0,Math.Min(d,6)-1.5)+2*Math.Min(0.4,0.25*_W)*Math.Max(0,d-6)));double tol=d>2.5?0.15+0.05*d:d>
+1.5?0.04:0.1;_a6=off<tol&&lean>0.998&&(d>8||Vector3D.Dot(_A,up)>0.998);if(!_a6){want=d<2?0.2:0;_a8=false;}else{want=Math.Max(want,-Math.Max(0,d+0.1));double
+inward=-Vector3D.Dot(u,f);if(inward>0.05)_a8=true;if(d<0.5&&inward<0.03&&(_a8||d<0.05)){_aP+=_I;want=0;}else if(_aP<0.7)_aP=0;if(_aP>=0.7)want=0;
+}Drive(f*want+side-u);_a7=d<1?_a7+_I:0;if(_a7>10||_a-_U>180)GiveUp("poprawiam podejscie nr "+(_aJ+2));return false;}void GoTo(Vector3D q,Vector3D pv)
+{Vector3D e=q-_k;double d=e.Length(),a=0.55*_W,lag=1.5;double sp=Math.Min(Cruise,Math.Sqrt(a*a*lag*lag+2*a*d)-a*lag);Vector3D want=d>0.01?e/d*sp:Vector3D.Zero;
+Drive(AvoidSite(Avoid(want+pv,d),d)-_m);}Vector3D Avoid(Vector3D vel,double ahead){return _Q?Round(vel,ahead,_t,_X+Clearance,PointV(_t),_au||
+_i&&_b==St.Build):vel;}Vector3D AvoidSite(Vector3D vel,double ahead){return _bh?Round(vel,ahead,_aS,_aT,Vector3D.Zero,true):vel;}Vector3D Round(Vector3D
+vel,double ahead,Vector3D c,double R,Vector3D bv,bool strict){Vector3D w=vel-bv,q=_k-c;double dist=q.Length(),s=w.Length();if(dist<1||s<0.01)return vel;Vector3D qn
+=q/dist,wn=w/s;if(dist<R-4)return!strict&&Vector3D.Dot(qn,wn)>0.3?vel:bv+qn*3;double along=-Vector3D.Dot(q,wn);if(along<=0||along>ahead)return vel;Vector3D miss=
+q+wn*along;if(miss.Length()>=R)return vel;Vector3D m=miss.Length()>0.5?miss:Vector3D.CalculatePerpendicularVector(qn);m=Perp(m,qn);double sin=Math.Min(1,R/dist),
+cos=Math.Sqrt(1-sin*sin);double slow=dist<3*R?Math.Min(s,Math.Max(3,Math.Sqrt(0.55*_W*R))):s;return bv+(m*sin-qn*cos)*slow;}void Drive(Vector3D dv){_aU=dv+_m;
+Vector3D a=dv/_ay;if(_m.Length()<0.01&&_aU.Length()>0.01&&_a>=_bE)_bE=_a+0.15;if(_a<_bE&&a.Length()<Kick&&_aU.Length()>0.01)a=Vector3D.Normalize(_aU)
+*Kick;double mw=0;for(int k=0;k<6;k++){double need=Vector3D.Dot(a,_L[k])*_V;_a1[k]=need>0&&_aq[k]>0?Math.Min(MaxPush,need/_aq[k]):0;mw+=_a1[k]*_aq[k]
+*WattPerNewton/1e6;}double cut=mw>_aL*MaxPush?_aL*MaxPush/mw:1;if(_ac.Count!=_n.Count)Thrusters();for(int i=0;i<_n.Count;i++){float o=(float)(_a1[_be[i]]
+*cut),was=_ac[i];if(o<0.002f)o=0;if(Math.Abs(was-o)<=0.004f&&(o!=0||was==0)||!Ok(_n[i]))continue;_n[i].ThrustOverridePercentage=o;_ac[i]=o;}}void Aim(Vector3D
+dir,Vector3D up){Vector3D x=_g.Cross(dir);double s=x.Length(),c=Vector3D.Dot(_g,dir),ang=Math.Atan2(s,c);Vector3D w=s>1e-6?x/s*Rate(ang):c<0?_A*Rate(Math.PI):Vector3D.Zero;
+if(up!=Vector3D.Zero&&ang<0.8){Vector3D p=Perp(up,_g);w+=_g*Rate(Math.Atan2(Vector3D.Dot(_A.Cross(p),_g),Vector3D.Dot(_A,p)));}if(w.Length()<0.001)w=_g*((long)_a
+%2==0?0.001:-0.001);w*=AttitudeSign;float gx=(float)Vector3D.Dot(w,_L[0]),gy=(float)Vector3D.Dot(w,_L[2]),gz=(float)Vector3D.Dot(w,_L[4]);if(Math.Abs(gx-_bd)
+<0.0005f&&Math.Abs(gy-_b4)<0.0005f&&Math.Abs(gz-_b5)<0.0005f)return;_bd=gx;_b4=gy;_b5=gz;for(int i=0;i<_H.Count;i++){var g=_H[i];if(!Ok(g))continue;Vector3D
+l=Vector3D.TransformNormal(w,MatrixD.Transpose(g.WorldMatrix));g.Pitch=(float)l.X;g.Yaw=(float)l.Y;g.Roll=(float)l.Z;g.GyroOverride=true;}}static double Rate(double
+ang){return MathHelper.Clamp(ang*1.5,-0.7,0.7);}static Vector3D Perp(Vector3D v,Vector3D unit){Vector3D r=v-unit*Vector3D.Dot(v,unit);return r.LengthSquared()>1e-8
+?Vector3D.Normalize(r):Vector3D.CalculatePerpendicularVector(unit);}enum Ph{Go,In,Work,Out}const double BallIn=0.171,BallR=1.3;const double WelderHalf=1.5;const double
+Lift=3;class Need{public string Part;public int Count;}IMyBroadcastListener _b0,_b1;class Feed{public MatrixD Grid;public string[]F;public double T=-99,FreeT;
+public bool New,Shift,Mine,Free,Job;}readonly Feed _bi=new Feed(),_G=new Feed();bool _i;bool _au;bool _bh;Vector3D _aS;int _b6=-1;double _bF;
+double _aT,_b7,_ba;bool _r,_P;bool _aQ,_bj;string _e="",_Z="",_bG="";double _F=-99,_ax,_Y;MatrixD _S;Vector3D _ab;
+Vector3I _b8,_b9,_bk,_aV;int _bl,_az,_v=-1,_aW,_bm;double _ca,_aA;bool _aB;bool _cb,_av=true;double _cc=-99;readonly List<Need>
+_s=new List<Need>(),_bn=new List<Need>();Ph _u;int _z=-1,_at;int _am=-1,_cd;Vector3I _ce;Vector3I _ad,_T;Vector3D _B;double
+_aw,_bH,_aC,_bI,_R,_cf=-99,_a9;int _bJ,_bK,_bL;bool HasJob{get{return _P&&_av&&_v>=0&&!Left&&_a-_F<5;}}bool Left{
+get{return _v==_am&&_aV==_ce;}}void ListenJob(){Take(_b0,_bi,false);Take(_b1,_G,true);Choose();var j=_i?_G:_bi;if(j.New)
+Apply(j);if(_i){_ab=_t;_Y=_X+Clearance;if(_P&&_a>_F)_S.Translation+=PointV(_S.Translation)*_I;}}void Take(IMyBroadcastListener from,
+Feed j,bool ship){while(from.HasPendingMessage){var m=from.AcceptMessage();if(!(m.Data is MyTuple<MatrixD,string>))continue;var d=(MyTuple<MatrixD,string>)m.Data;
+var f=d.Item2.Split('|');if(f.Length<(ship?11:9)||f[0]!="W1"||ship&&f[10]!=_M.ToString())continue;j.Grid=d.Item1;j.F=f;j.T=_a;j.New=true;j.Shift=f.Length>9;j.Mine
+=!j.Shift||f[9]==Me.EntityId.ToString();j.Job=f[7].Split(';').Length>6;bool free=j.Shift&&f[9]=="0"&&j.Job;if(free&&!j.Free)j.FreeT=_a;j.Free=free;if(ship)continue;
+var b=f[6].Split(',');Vector3D lo=Vector3D.Transform((Vector3D)Cell(b,0)*2.5,j.Grid),hi=Vector3D.Transform((Vector3D)Cell(b,3)*2.5,j.Grid);_aS=(lo+hi)/2;_aT=Vector3D.Distance(lo,
+hi)/2+2.2+Lift+6;_bh=true;}}void Choose(){if(_b==St.Build&&(_u!=Ph.Go||_aQ))return;bool heard=_a-_G.T<5;bool want=heard&&_G.Job&&(_G.Mine
+||_G.Free&&(_b!=St.Build||_a-_G.FreeT>5));if(want)_b7=_a;bool fix=_r&&(want||_i&&_a-_b7<10&&(!heard||_G.Mine||_G.Free));if(fix==_i)
+return;_i=fix;Save();Log(fix?"NAPRAWA statku":"koniec naprawy");_z=_am=_v=-1;_s.Clear();_bn.Clear();_ax=_ba=_a;var j=fix?_G:_bi;_P
+=j.F!=null;_F=j.T;if(_P)Apply(j);if(!fix){_ab=_aS;_Y=_aT;}if(!fix&&_b==St.Build&&_e.Length==0&&_a-_bi.T>5)_e="naprawione";}void Apply(Feed
+j){var f=j.F;j.New=false;_S=j.Grid;_F=j.T;_P=true;_cb=j.Shift;_av=j.Mine;_bl=int.Parse(f[1]);_az=int.Parse(f[2]);_aB=f[3]=="1";_Z=f[4];
+var b=f[5].Split(',');_b8=Cell(b,0);_b9=Cell(b,3);if(!_i){_ab=_aS;_Y=_aT;}b=f[7].Split(';');int was=_v;_s.Clear();if(b.Length<7)_v=-1;else{
+_v=int.Parse(b[0]);_bk=Cell(b[1].Split(','),0);_aV=Cell(b[2].Split(','),0);_aW=int.Parse(b[3]);_bm=int.Parse(b[4]);_bG=b[5];Parts(b[6],_s);
+_ca=b.Length>7?int.Parse(b[7])/10.0:0;}if(_v!=was)_am=-1;_bn.Clear();b=f[8].Split(';');for(int i=0;i<b.Length;i++)Parts(b[i],_bn);}static Vector3I
+Cell(string[]f,int i){return new Vector3I(int.Parse(f[i]),int.Parse(f[i+1]),int.Parse(f[i+2]));}static void Parts(string s,List<Need>to){var f=s.Split(',');for(int
+i=0;i<f.Length;i++){int k=f[i].IndexOf('*');if(k>0)to.Add(new Need{Part=f[i].Substring(0,k),Count=int.Parse(f[i].Substring(k+1))});}}Vector3D At(Vector3I c){return
+Vector3D.Transform((Vector3D)c*2.5,_S);}bool Welder(){for(int i=0;i<_p.Count;i++)if(Ok(_p[i]))return true;return false;}const string OtherBuilds="buduje inny dron, czekam na kolej",
+OtherFixes="czekam na kolej do naprawy";void AskTurn(){if(!_cb||!_r||_aB||_i&&!_G.Job||_b==St.Home||_b==St.Dock||_b==St.Docked&&_D<WorkCharge
+||_a-_cc<5)return;_cc=_a;Say(_i,-1,10);}string Blocked(){if(_i)return!_P||_a-_F>10?"nie slysze statku do naprawy":_Z.Length>0?"naprawa czeka: "
++_Z:!_av?OtherFixes:!HasJob?"statek nie daje bloku":null;bool duty=_a-_G.T<30;if(duty&&!_bh)return"dyzur, nie ma nic do naprawy";if(!_P||_a
+-_F>10)return"nie slysze stacji budowy";if(_aB&&duty)return"dyzur: BUDOWA GOTOWA, nie ma nic do naprawy";if(_aB){_r=false;Save();return"BUDOWA GOTOWA";
+}if(!_av)return OtherBuilds;if(!HasJob)return"stacja nie daje bloku"+(_Z.Length>0?": "+_Z:"");double d=Vector3D.Distance(_ab,_t),min=_Y+_X
++Clearance+15;if(d<min)return"stacja za blisko bazy: "+d.ToString("0")+" m, trzeba "+min.ToString("0")+" m";return null;}void Phase(Ph p){_u=p;_aw=_a;if(p!=Ph.Work)
+Weld(false);Save();}void Weld(bool on){for(int i=0;i<_p.Count;i++)if(Ok(_p[i])&&_p[i].Enabled!=on)_p[i].Enabled=on;}void Report(int block,
+int what,bool again=false){if(again&&_a-_cf<1)return;if(!again)_at++;_cf=_a;Say(_i,block,what);}void Say(bool ship,int block,int what){if(ship)IGC.SendBroadcastMessage(DockChannel+".fixed",new MyTuple<long,int,int,int>(_M,block,what,_at));else IGC.SendBroadcastMessage(Channel+".weld",new MyTuple<int,int,int>(block,what,_at));}Vector3D
+MassFor(Vector3D t,Vector3D f,Vector3D up){Vector3D c=Vector3D.Zero;for(int i=0;i<_p.Count;i++)if(Ok(_p[i])){c=_p[i].GetPosition()+_p[i].WorldMatrix.Forward
+*(WelderHalf-BallIn)-_k;break;}return t-f*Vector3D.Dot(c,_g)-up*Vector3D.Dot(c,_A)-f.Cross(up)*Vector3D.Dot(c,_g.Cross(_A));}void Build(){Vector3D sv=_i?PointV(_k)
+:Vector3D.Zero;if(_aQ){if(_a9==0){_B=_g;_a9=1;_cg=_k;}Aim(_B,Vector3D.Zero);_ay=LaneTau;Vector3D gone=_k-_cg,drift=gone-_B*Vector3D.Dot(gone,_B);
+Drive(_B*Math.Min(2,0.3+0.2*(_a-_aw))-drift*0.8+sv-_m);if(gone.Length()>60||_P&&Vector3D.Distance(_k,_ab)>_Y){_aQ=false;_a9=0;if(!_r&&_e.Length
+==0)_e="po rekompilacji";Phase(Ph.Go);}return;}if(!_P){_o=true;Aim(_g,Vector3D.Zero);Drive(sv-_m);if(_e.Length>0){_c=_e;Enter(St.Home);}return;
+}if(_w.Count==0||_a-_ak>20){_ak=_a;Inventories();}if(_e.Length==0&&!_av&&!(_i&&_G.Free)&&_a-_F<5)_e=_i?OtherFixes:OtherBuilds;if(_i){
+bool close=Vector3D.Distance(_k,_t)<_Y;bool ok=close?Fresh&&_a4&&_ag.Length()<0.02:Steady;if(ok)_ba=_a;if(_e.Length==0){if(_v<0&&_Z.Length
+>0)_e="naprawa czeka: "+_Z;else if(!Fresh||_a-_F>5){if(close||_a-_F>20)_e="nie slysze statku do naprawy";}else if(_a-_ba>(close?3:90))_e=
+"statek nie stoi dla drona";}if(_u==Ph.Go&&!ok&&!close&&_e.Length==0){_o=true;Aim(_g,Vector3D.Zero);Drive(sv-_m);return;}}if(_u==Ph.Go){if(_e.Length==
+0&&_aB)_e="BUDOWA GOTOWA";if(_e.Length==0&&!_r)_e="po rekompilacji";if(HasJob)_ax=_a;else if(_e.Length==0&&_a-_ax>20)_e=(_i?"naprawione"
+:"stacja nie daje bloku")+(_Z.Length>0?": "+_Z:"");if(_e.Length==0&&HasJob&&!Enough())_e="po komponenty";if(_e.Length>0){_c=_e;_e="";
+Enter(St.Home);return;}if(!HasJob){_o=true;Aim(_g,Vector3D.Zero);Drive(sv-_m);return;}if(_v!=_z||_bk!=_ad||_aV!=_T){_z=_v;_aA=_ca;
+_ad=_bk;_T=_aV;_aw=_a;Vector3D f0=Vector3D.TransformNormal((Vector3D)_T,_S),best=Vector3D.Zero;double most=-9;for(int k=0;k<6;k++){Vector3D
+a=k<2?_S.Right:k<4?_S.Up:_S.Forward;if(k%2==1)a=-a;if(Math.Abs(Vector3D.Dot(a,f0))>0.5)continue;double z=Vector3D.Dot(a,_A);if(z>most){most=z;best=a;}}_B
+=best;}}Vector3D f=Vector3D.TransformNormal((Vector3D)_T,_S);Vector3D face=At(_ad)+f*1.25;Vector3D goal=MassFor(face+f*(WeldGap+BallIn-_R),f,_B);
+Vector3D far=(Vector3D)_T;Vector3I end=far.X+far.Y+far.Z>0?_b9:_b8;double top=Vector3D.Dot((Vector3D)(end-_ad),far)*2.5;Vector3D x=_k-goal;double d=Vector3D.Dot(x,
+f);Vector3D lat=x-f*d,side=lat*-0.8;double off=lat.Length(),l=side.Length();if(l>1.5)side*=1.5/l;bool straight=Vector3D.Dot(_g,f)>0.998&&Vector3D.Dot(_A,_B)>0.998;
+_bo=Vector3D.TransformNormal(x,MatrixD.Transpose(_S));_ch=d;_ci=off;_cj=f;bool open=top<=0&&_aA==0;if(_u!=Ph.Go)_ay=LaneTau;switch(_u){case
+Ph.Go:_R=0;if(Vector3D.Dot(_g,f)>0.99&&d>top+1.5&&Vector3D.Distance(_k,_ab)<_Y+6){_ay=LaneTau;Aim(f,_B);double h=top+Lift-d;double v0=Math.Min(6,Math.Sqrt(2
+*0.35*_W*off));if(off>1)side=lat*(-v0/off);Drive(side+f*MathHelper.Clamp(h*0.4,-3,1.5)+sv-_m);if(off<0.3&&straight&&d<top+Lift+40)Phase(Ph.In);break;}Vector3D o
+=goal-_ab;double b=Vector3D.Dot(o,f),R=_Y+4,q=b*b-o.LengthSquared()+R*R;Vector3D start=goal+f*Math.Max(top+Lift,q>0?-b+Math.Sqrt(q):0);GoTo(start,sv);Aim(f,
+_B);if(Vector3D.Distance(_k,start)<1.5&&(_m-sv).Length()<0.5&&straight)Phase(Ph.In);break;case Ph.In:if(_e.Length>0||HasJob&&(_v!=_z||_aV!=_T||_bk
+!=_ad)){Phase(Ph.Out);break;}if(_a-_aw>150){_c="nie moge podejsc do bloku";Leave(3);break;}Aim(f,_B);bool lined=straight&&off<(open?0.3:0.05+0.05*Math.Max(0,
+d-2));double want=lined?-Math.Min(CorridorSpeed,Math.Sqrt(2*Math.Min(0.8,0.3*_W)*Math.Max(0,d-0.5))+Math.Max(0,Math.Min(0.25,d*0.8))):0;if(d<0)want=-d*0.5;Drive(f
+*want+side+sv-_m);if(d>-0.08&&d<0.12&&off<(open?0.1:0.05)&&straight&&(_m-sv).Length()<0.15){Phase(Ph.Work);_bH=_aC=_a;_bI=-1;_bJ=Stock();_bK=_bm;
+_bL=Sum(_s);Report(_z,1);Weld(true);}break;case Ph.Work:Aim(f,_B);Drive(f*(_aA>0?MathHelper.Clamp(-d,-0.4,0.4):MathHelper.Clamp(-d*0.6,-0.15,0.15))
++side+sv-_m);Weld(true);Report(_z,1,true);if(_e.Length>0){Phase(Ph.Out);break;}Work();break;case Ph.Out:Aim(f,_B);Drive(f*Math.Min(d<4?1.5:CorridorSpeed,0.3
++0.7*(_a-_aw))+side+sv-_m);if(d-_R>top+Lift-0.5){_R=0;_z=-1;_ax=_a;Phase(Ph.Go);}break;}}Vector3D _cg;void Work(){int have=Stock(),need=Sum(_s);
+bool same=HasJob&&_v==_z;if(have!=_bJ||same&&(_bm!=_bK||need!=_bL)){_bJ=have;if(same){_bK=_bm;_bL=need;}_aC=_a;}if(!same)
+{if(_v>=0&&_a-_bH>5)Phase(Ph.Out);return;}if(_aW==3){Leave(2);return;}if(_aW==0){if(_a-_bH>12)Leave(3);return;}if(_bI<0){_bI=_a;if(_aC
+<_a)_aC=_a;}if(_aW==2&&_R<_aA){_R=Math.Min(_aA,_R+0.4*_I);_aC=_a;}double idle=_a-_aC;if(_aW==1){if(idle<WeldSettle+PlateTime*
+need)return;for(int i=0;i<_s.Count;i++)if(Have(_s[i].Part)==0){_e="po komponenty";return;}Leave(2);return;}if(idle<5)return;bool some=_s.Count==0;for
+(int i=0;i<_s.Count&&!some;i++)some=Have(_s[i].Part)>0;if(!some){_e="po komponenty";return;}if(_aA==0)_R=Math.Min(WeldGap-0.05,_R+0.1*_I);if
+(idle>12)Leave(3);}void Remind(){if(_am<0||!Left||_a-_F>3){_bM=0;return;}Report(_am,_cd,true);_bM+=_I;if(_bM>15)_am=-1;}double
+_bM;void Leave(int what){Report(_z,what);_am=_z;_ce=_T;_cd=what;Phase(Ph.Out);}readonly List<IMyInventory>_w=new List<IMyInventory>(),
+_K=new List<IMyInventory>();readonly List<IMyTerminalBlock>_bN=new List<IMyTerminalBlock>();readonly List<MyInventoryItem>_h=new List<MyInventoryItem>();
+readonly Dictionary<string,int>_ae=new Dictionary<string,int>();IMyInventory _x;double _ak=-99,_bb,_ck=-99,_cl;string _aX="";static MyItemType
+Item(string part){return MyItemType.MakeComponent(part);}int Have(string part){int n=0;for(int i=0;i<_w.Count;i++)n+=(int)_w[i].GetItemAmount(Item(part));return
+n;}int Stock(){int n=0;for(int i=0;i<_w.Count;i++){_h.Clear();_w[i].GetItems(_h);for(int j=0;j<_h.Count;j++)if(_h[j].Type.TypeId.EndsWith("_Component"))
+n+=(int)_h[j].Amount;}return n;}static int Sum(List<Need>a){int n=0;for(int i=0;i<a.Count;i++)n+=a[i].Count;return n;}bool Enough(){if(_s.Count==0)return true;
+if(Have(_s[0].Part)==0)return false;double kg=0,m3=0;bool all=true;_ae.Clear();for(int i=0;i<_s.Count;i++){Add(_s[i],_s[i].Count,ref kg,ref m3);if(Have(_s[i].Part)
+<_ae[_s[i].Part])all=false;}return all||Cargo()>0.85&&(kg>MaxCargoKg||m3>Room);}void Add(Need n,int count,ref double kg,ref double m3){int w;_ae.TryGetValue(n.Part,
+out w);_ae[n.Part]=w+count;var f=Item(n.Part).GetItemInfo();kg+=count*f.Mass;m3+=count*f.Volume;}double Room{get{return _x!=null?(double)_x.MaxVolume*0.98
+:0;}}double Cargo(){double kg=0;for(int i=0;i<_w.Count;i++)kg+=(double)_w[i].CurrentMass;return Math.Max(kg/MaxCargoKg,_x!=null&&Room>0?(double)_x.CurrentVolume
+/Room:1);}void Inventories(){_w.Clear();_K.Clear();_aD.Clear();_bp.Clear();_x=null;var other=Attached?_d.OtherConnector:null;GridTerminalSystem.GetBlocks(_bN);
+for(int i=0;i<_bN.Count;i++){var b=_bN[i];if(!Ok(b)||b.InventoryCount==0)continue;if(b.IsSameConstructAs(Me)){if(!(b is IMyCargoContainer||b is IMyShipWelder||
+b is IMyShipConnector))continue;var v=b.GetInventory(0);_w.Add(v);if(b is IMyCargoContainer&&(_x==null||v.MaxVolume>_x.MaxVolume))_x=v;}else if(other!=
+null&&b.IsSameConstructAs(other)){if(b is IMyCargoContainer)_aD.Add(b.GetInventory(0));if(b is IMyCargoContainer||b is IMyShipConnector)_K.Insert(0,b.GetInventory(0));
+else if(b is IMyAssembler){_K.Add(((IMyAssembler)b).OutputInventory);_bp.Add((IMyAssembler)b);}}}}bool _al,_bc,_cm;double _bf;readonly List<IMyInventory>
+_aD=new List<IMyInventory>();static bool Junk(MyInventoryItem it){return it.Type.SubtypeId=="Scrap";}bool Scrap(){if(_a-_ak>20){_ak=_a;Inventories();}_al
+=false;for(int i=0;i<_w.Count;i++){_h.Clear();_w[i].GetItems(_h);for(int k=0;k<_h.Count;k++){if(!Junk(_h[k]))continue;for(int j=0;j<_aD.Count
+&&ScrapToBase;j++)if(_aD[j].CanItemsBeAdded(_h[k].Amount,_h[k].Type)&&_w[i].CanTransferItemTo(_aD[j],_h[k].Type)&&_w[i].TransferItemTo(_aD[j],
+_h[k]))return true;_al=true;}}if(_al)Log(ScrapToBase?"ZLOM: baza nie ma miejsca, wyrzuce w locie":"ZLOM: wyrzuce w locie");return false;}bool Dump(){if(_cm
+||!Ok(_d)||_x==null){_al=false;return false;}if(_a-_U>120){_cm=true;_al=false;_d.ThrowOut=false;_U=_a;Log("ZLOM: nie moge wyrzucic, oproznij spawarke recznie");
+return false;}_o=true;_c="wyrzuca zlom";if(!Fresh){if(_d.ThrowOut)_d.ThrowOut=false;Lost();return true;}double far=_X+55;Vector3D u=Vector3D.Normalize(_aM),
+s=_aS-_t;if(_bh&&s.Length()>1){double d=s.Length();s/=d;u=Math.Sqrt(d*d+far*far)-_aT>55?Perp(u,s):-s;}Vector3D q=_t+u*far,qv=PointV(_t);GoTo(q,qv);
+Aim(u,Vector3D.Zero);bool there=Vector3D.Distance(_k,q)<3&&Vector3D.Dot(_g,u)>0.99&&(_m-qv).Length()<0.5;if(!there){if(_d.ThrowOut)_d.ThrowOut=false;return true;
+}if(_a<_bf)return true;_bf=_a+0.5;var c=_d.GetInventory(0);bool any=false,good=true;_h.Clear();c.GetItems(_h);for(int i=0;i<_h.Count;i++)if
+(Junk(_h[i]))any=true;else if(!c.TransferItemTo(_x,_h[i]))good=false;for(int i=0;i<_w.Count;i++){if(_w[i]==c)continue;_h.Clear();_w[i].GetItems(_h);
+for(int k=0;k<_h.Count;k++)if(Junk(_h[k])){any=true;_w[i].TransferItemTo(c,_h[k]);}}if(_d.ThrowOut!=(any&&good))_d.ThrowOut=any&&good;if(any)return
+true;_al=false;_c="";_U=_a;Log("ZLOM wyrzucony");return false;}bool _bg;double _bD;void Load(){if(_a-_ak>20||_x==null){_ak=_a;Inventories();
+}if(_e.Length>0)_e="";string no=Blocked();if(no!=null){_c=no;_bb=_a;return;}if(_x==null){_c="brak kontenera";return;}if(!Welder()){_c="uszkodzona spawarka";
+return;}double kg=0,m3=0;_ae.Clear();_bj=false;Fill(_s,ref kg,ref m3);var must=new List<Need>();foreach(var w in _ae)must.Add(new Need{Part=w.Key,Count=
+w.Value});if(!_bj)Fill(_bn,ref kg,ref m3);_h.Clear();_x.GetItems(_h);for(int i=0;i<_h.Count;i++){var it=_h[i];int w=0;if(Junk(it))continue;
+bool part=it.Type.TypeId.EndsWith("_Component");if(part)_ae.TryGetValue(it.Type.SubtypeId,out w);int more=part?(int)it.Amount-w:(int)Math.Ceiling((double)it.Amount);
+if(more<=0)continue;for(int j=0;j<_K.Count;j++)if(_K[j].CanItemsBeAdded(more,it.Type)&&_x.CanTransferItemTo(_K[j],it.Type)&&_x.TransferItemTo(_K[j],
+it,more)){_bg=true;return;}}bool ok=true;for(int i=0;i<must.Count;i++)if(Have(must[i].Part)<must[i].Count)ok=false;if(_a-_ck>2)_cl=_a;_ck=_a;bool path
+=true,late=ok&&_a-_cl>12,order=OrderParts&&_a-_cn>3;if(order)_aE="";_aX="";foreach(var w in _ae){int lack=w.Value-Have(w.Key);if(late||lack<=0)continue;
+var type=Item(w.Key);int stock=0;for(int j=0;j<_K.Count;j++){int there=(int)_K[j].GetItemAmount(type);if(there<=0)continue;stock+=there;if(!_K[j].CanTransferItemTo(_x,
+type)){path=false;continue;}var item=_K[j].FindItem(type);if(item.HasValue&&_K[j].TransferItemTo(_x,item.Value,Math.Min(lack,(int)item.Value.Amount))){_bg
+=true;_bb=_a;_c="laduje komponenty";return;}}if(order&&lack>stock)Order(w.Key,lack-stock);}if(order)_cn=_a;for(int i=0;i<must.Count;i++){int lack=must[i].Count
+-Have(must[i].Part);if(lack>0){_aX+=(_aX.Length>0?", ":"")+must[i].Part+" "+lack;}}if(ok||!_i||_v!=_b6){_b6=_v;_bF=_a;}else if(_a-_bF
+>(_aE.Length>0?300:60)){_bF=_a;_at++;Say(true,_v,4);Log("NAPRAWA odlozona, brakuje: "+_aX);}if(!ok){_co=_a;_c=(path?"baza nie ma: ":"przenosnik nie przepuszcza: ")
++_aX+(path?_aE:"");return;}if(!late&&_a-_bb<2){_c="laduje komponenty";return;}string bad=NotReady();if(bad==null&&_D<WorkCharge)bad="bateria sie laduje";
+if(bad!=null){_c=bad;return;}_c="";_y=true;}readonly List<IMyAssembler>_bp=new List<IMyAssembler>();readonly List<MyProductionItem>_aF=new List<MyProductionItem>();
+double _cn=-99;string _aE="";void Order(string part,int count){IMyAssembler best=null;MyDefinitionId id=new MyDefinitionId();int least=0;bool busy=false;for
+(int k=0;k<2&&best==null;k++){if(!MyDefinitionId.TryParse("MyObjectBuilder_BlueprintDefinition/"+part+(k==1?"Component":""),out id))continue;for(int i=0;i<_bp.Count;
+i++){var a=_bp[i];if(!Ok(a)||a.Mode!=MyAssemblerMode.Assembly||!a.CanUseBlueprint(id))continue;a.GetQueue(_aF);for(int j=0;j<_aF.Count;j++)if(_aF[j].BlueprintId
+==id){count-=(int)Math.Ceiling((double)_aF[j].Amount);busy|=a.IsProducing;}if(!a.IsWorking||a.Repeating||a.CooperativeMode||a.CustomName.Contains("Ignore"))continue;
+if(best==null||_aF.Count<least){best=a;least=_aF.Count;}}}if(count>0&&best!=null){best.AddQueueItem(id,(MyFixedPoint)count);Log("ZLECAM "+part+" "+count+" w "
++best.CustomName);busy=true;}string s=count>0&&best==null?", nie ma wolnej montowni do "+part:busy?", zlecone montowni":", montownia stoi (brak sztabek albo pradu?)";
+if(_aE.Length==0||_aE==", zlecone montowni")_aE=s;}void Fill(List<Need>list,ref double kg,ref double m3){for(int i=0;i<list.Count&&!_bj;i++){var f=Item(list[i].Part).GetItemInfo();
+int n=list[i].Count;int fit=(int)Math.Min(n,Math.Min((MaxCargoKg-kg)/f.Mass,(Room-m3)/f.Volume));if(fit<n)_bj=true;if(fit>0)Add(list[i],fit,ref kg,ref m3);}}void
+Charge(){int full=-1;for(int i=0;i<_j.Count;i++)if(Ok(_j[i])&&_j[i].Enabled&&(full<0||Level(_j[i])>Level(_j[full])+(_j[full].ChargeMode==ChargeMode.Auto
+?0.1:0)))full=i;for(int i=0;i<_j.Count;i++){if(!Ok(_j[i]))continue;var m=i!=full&&!_y&&Level(_j[i])<0.99?ChargeMode.Recharge:ChargeMode.Auto;if(_j[i].ChargeMode
+!=m)_j[i].ChargeMode=m;}}static double Level(IMyBatteryBlock b){return b.MaxStoredPower>0?b.CurrentStoredPower/b.MaxStoredPower:0;}const string LogHead="=== DZIENNIK DRONA ===";
+const int LogLines=80;readonly List<string>_aG=new List<string>();string _bO="",_bq="";bool _bP;double _cp=-99,_aY=-1,_bQ;Vector3D _bo,
+_cj,_aU;double _ch,_ci,_bE,_ay=Tau;void OpenLog(){string t=Me.CustomData??"";int i=t.IndexOf(LogHead);_bO=(i<0?t:t.Substring(0,i)).TrimEnd();
+if(i<0)return;var f=t.Substring(i+LogHead.Length).Split('\n');for(int k=0;k<f.Length;k++)if(f[k].Trim().Length>0)_aG.Add(f[k].TrimEnd());}void Log(string s){_aG.Add(DateTime.Now.ToString("HH:mm:ss ")
++s);if(_aG.Count>LogLines)_aG.RemoveRange(0,_aG.Count-LogLines);_bP=true;}void WriteLog(){_cp=_a;_bP=false;Me.CustomData=(_bO.Length>0?_bO+"\n\n"
+:"")+LogHead+"\n"+string.Join("\n",_aG);}void Note(string argument){if(!string.IsNullOrWhiteSpace(argument))Log("KOMENDA "+argument.Trim());string key=_b+(_b==
+St.Build?" "+_u+_z:"")+" ";for(int i=0;i<_c.Length;i++)if(!char.IsDigit(_c[i]))key+=_c[i];if(_b==St.Docked&&_c=="laduje komponenty"&&_bq.StartsWith("Docked"))
+key=_bq;if(key!=_bq){_bq=key;Log(Where());_aY=-1;}bool still=Flying&&_b!=St.Wait&&!(_b==St.Build&&_u==Ph.Work)&&_m.Length()<0.15;if(!still)_aY
+=-1;else if(_aY<0){_aY=_a;_bQ=_a+10;}else if(_a>_bQ){_bQ=_a+30;Log("STOI od "+(_a-_aY).ToString("0")+" s: "+Where());}if(_bP
+&&_a-_cp>5)WriteLog();}string Where(){string s=_b+(_c.Length>0?" ("+_c+")":"")+(_o?" czeka":"");double push=0;for(int k=0;k<6;k++)push=Math.Max(push,_a1[k]);
+if(_b==St.Build){s+=" "+_u+" blok "+_z+" "+(_z==_v?_bG:"")+" komorka "+_ad.X+","+_ad.Y+","+_ad.Z+" strona "+_T.X+","+_T.Y+","+
+_T.Z;if(_z>=0)s+=" | do celu "+F(_ch)+" w bok "+F(_ci)+" m (osie stacji "+F(_bo.X)+" "+F(_bo.Y)+" "+F(_bo.Z)+") kat "+Deg(_g,_cj)+" obrot "
++Deg(_A,_B);s+=" | sygnal stacji "+(_a-_F).ToString("0")+" s temu";}if(Flying)s+=" | v "+F(_m.Length())+" chce "+F(_aU.Length())+" m/s ciag "+(push*100).ToString("0")
++"% masa "+(_V/1000).ToString("0.0")+" t acc "+F(_W)+" silniki "+_ar+"/"+_ap+" gyro "+_af;return s;}static string F(double x){return x.ToString("0.00");
+}static string Deg(Vector3D a,Vector3D b){return(Math.Acos(MathHelper.Clamp(Vector3D.Dot(a,b),-1,1))*180/Math.PI).ToString("0.0");}void Tell(){string name=_i&&
+_b==St.Build?"NAPRAWIA":Names[(int)_b];var sb=new StringBuilder("WELDER DRONE\n");sb.Append(name);if(_c.Length>0)sb.Append(" (").Append(_c).Append(')');sb.Append("\nBateria ").Append((_D
+*100).ToString("0")).Append("%  masa ").Append((_V/1000).ToString("0.0")).Append(" t");if(_Q)sb.Append("\nDo portu ").Append(Vector3D.Distance(_k,_l.Translation).ToString("0")).Append(" m");
+sb.Append(!Fresh?"\nBRAK SYGNALU PORTU: "+(_a-_a5<15?_by:(_b==St.Idle&&_M!=0&&!Attached?"moja baza milczy. Jesli to inna baza niz ostatnio albo ma nowy PB, daj mi dock. "
+:"")+"Nic nie odbieram na "+DockChannel+". Sprawdz linie Port drona na panelu PB bazy, "+(Attached?"":"antene bazy, ")+"wlasciciela obu PB"):!Open?"\nPORT ZAJETY ALBO BEZ PRADU"
+:Barred?"\nWYLOT Z PORTU ZASLONIETY":"");if(_b==St.Build&&_o)sb.Append("\nczeka na blok od stacji");if(_ao.Length>0)sb.Append("\nBRAKUJE: ").Append(_ao);
+if(_r||_b==St.Build){if(_i)sb.Append("\nNaprawa bazy, uszkodzone bloki: ").Append(_bl);else if(_P)sb.Append("\nBudowa: stoi ").Append(_az-_bl).Append(" z ").Append(_az);
+if(_b==St.Build)sb.Append("\n").Append(_u==Ph.Go?"leci do: ":_u==Ph.In?"podchodzi do: ":_u==Ph.Work?"spawa: ":"odsuwa sie, ").Append(_bG);sb.Append("\nLadunek ").Append((Cargo()
+*100).ToString("0")).Append('%');}sb.Append("\n\nKomendy: start wylot dock stop reset\nCzas ").Append(Runtime.LastRunTimeMs.ToString("0.00")).Append(" ms, instr. ").Append(Runtime.CurrentInstructionCount);
+_br=sb.ToString();try{Draw();}catch(Exception){_O=null;}string hud=!HudStatus&&_b!=St.Dead?"":"Dron: "+name+(_b==St.Dead?": "+_c:"")+(_b!=St.Docked&&_D
+<0.1?" SOS MALO PRADU":"");for(int i=0;i<_C.Count;i++)if(Ok(_C[i])&&_C[i].HudText!=hud)_C[i].HudText=hud;}enum Mood{None,Work,Ready,Rest,Wait,Broken}
+Mood _bR;int _cq;double _co=-99,_cr,_cs=-99;bool Broken{get{return _ao.Length>0||!Ok(_f)||!Ok(_d)||_af==0||_a2||_ar<_ap;}}Mood
+Feel(){if(_b==St.Dead||Broken||!Welder())return Mood.Broken;bool wait;if(_b==St.Docked){bool easy=_c.Length==0||_c==OtherBuilds||_c==OtherFixes||_c.StartsWith("dyzur")
+||_c=="laduje komponenty"||_c=="bateria sie laduje"&&_a0>0.0005;wait=_a-_co<4||(_r||_y)&&!easy;}else wait=Flying&&(_b==St.Wait?_c.Length>0:_o
+||_N||_D<HomeCharge);if(wait)_cs=_a;else _cr=_a;if(_a-_cr>5||_bR==Mood.Wait&&_a-_cs<4)return Mood.Wait;return Flying?Mood.Work:_b==St.Docked
+&&_aB?Mood.Ready:Mood.Rest;}void Light(Mood m){if(m==_bR&&_an.Count==_cq)return;_bR=m;_cq=_an.Count;for(int i=0;i<_an.Count;i++){var l=_an[i];
+if(!Ok(l))continue;l.Enabled=StatusLights;if(!StatusLights)continue;l.Color=m==Mood.Broken?Red:m==Mood.Wait?Yellow:m==Mood.Rest?Blue:Green;l.BlinkIntervalSeconds
+=m==Mood.Broken?0.5f:m==Mood.Wait?1.5f:m==Mood.Ready?3:0;l.BlinkLength=50;}}IMyTextSurface _O;string _ct="";double _cu=-99;bool _bS;static readonly Color
+Green=new Color(50,220,90),Blue=new Color(60,160,255),Yellow=new Color(255,200,30),Red=new Color(255,50,40),Gray=new Color(130,130,130),Dark=new Color(45,45,45);
+void Draw(){if(_O==null)return;bool broken=Broken;bool load=_b==St.Docked&&_a0>0.0005,leave=_b==St.Undock||_b==St.Dock&&_N;int sig=!Fresh?0:Open&&!Barred
+?2:1;float built=_b==St.Build&&_az>0?(_az-_bl)/(float)_az:0;string pct=(_D*100).ToString("0")+"%",now=_b+pct+broken+_o+load+leave+sig+(_b==
+St.Build?built.ToString("0.00")+(_u==Ph.Work):"");if(now==_ct&&_a-_cu<10)return;_ct=now;_cu=_a;_bS=!_bS;Vector2 size=_O.SurfaceSize,o=(_O.TextureSize
+-size)/2;float w=size.X,h=size.Y;using(var f=_O.DrawFrame()){if(_bS)f.Add(new MySprite());float cy=o.Y+h*0.33f,u=Math.Min(h*0.5f,w*0.27f);if(_b==St.Dead)Alarm(f,
+o.X+w*0.38f,cy,h*0.6f,Red);else{Color c=broken?Red:_b==St.Docked?Green:_b==St.Idle?Gray:_o?Yellow:Blue;float x=o.X+w*(_b==St.Docked?0.13f:0.38f)+u/2,mid=o.X
++w*0.25f;Box(f,"SquareSimple",o.X+w*0.05f,cy,w*0.07f,h*0.6f,Gray);Box(f,"SquareSimple",o.X+w*0.1f,cy,w*0.04f,h*0.2f,Gray);Box(f,"SquareSimple",x,cy,u,u,c);if(broken)
+Alarm(f,x,cy,u*0.85f,Color.Black);else if(_b==St.Docked){Box(f,"SquareSimple",x-u*0.17f,cy+u*0.1f,u*0.14f,u*0.38f,Color.Black,-Math.PI/4);Box(f,"SquareSimple",x
++u*0.1f,cy,u*0.14f,u*0.68f,Color.Black,Math.PI/4);}if(_b==St.Docked){}else if(_b==St.Idle)Box(f,"SquareSimple",mid,cy,u*0.36f,u*0.36f,c);else if(_o){Box(f,"SquareSimple",
+mid-u*0.14f,cy,u*0.15f,u*0.6f,c);Box(f,"SquareSimple",mid+u*0.14f,cy,u*0.15f,u*0.6f,c);}else if(_b==St.Build){float k=u*0.6f,done=k*built;Box(f,"SquareSimple",mid,
+cy,k,k,Gray);if(done>1)Box(f,"SquareSimple",mid,cy+(k-done)/2,k,done,_u==Ph.Work?Yellow:Green);}else Box(f,"Triangle",mid,cy,u*0.8f,u*0.55f,c,leave?Math.PI/2:-Math.PI
+/2);}float bx=o.X+w*0.85f,by=o.Y+h*0.6f,b=w*0.065f;for(int i=0;i<3;i++){float bh=h*(0.18f+0.16f*i);Box(f,"SquareSimple",bx+(i-1)*b*1.4f,by-bh/2,b,bh,sig==0?Gray:
+sig==1?Yellow:Green);}if(sig==0){Box(f,"SquareSimple",bx,by-h*0.25f,b*0.8f,h*0.5f,Red,Math.PI/4);Box(f,"SquareSimple",bx,by-h*0.25f,b*0.8f,h*0.5f,Red,-Math.PI/4);
+}float ty=o.Y+h*0.83f,th=h*0.28f,tw=w*0.45f,tx=o.X+w*0.03f,e=h*0.025f;Color q=_D>=ReadyCharge?Green:_D>=HomeCharge?Yellow:Red;Box(f,"SquareSimple",tx+tw
+/2,ty,tw,th,Gray);Box(f,"SquareSimple",tx+tw+w*0.015f,ty,w*0.03f,th*0.45f,Gray);Box(f,"SquareSimple",tx+tw/2,ty,tw-2*e,th-2*e,Dark);float fill=(tw-4*e)*(float)MathHelper.Clamp(_D,
+0,1);if(fill>1)Box(f,"SquareSimple",tx+2*e+fill/2,ty,fill,th-4*e,q);if(load)Box(f,"IconEnergy",tx+tw/2,ty,th*0.95f,th*0.95f,Color.White);Vector2 one=_O.MeasureStringInPixels(new
+StringBuilder(pct),"White",1f);if(one.X>0&&one.Y>0){float sc=Math.Min(w*0.42f/one.X,h*0.38f/one.Y);f.Add(new MySprite(SpriteType.TEXT,pct,new Vector2(o.X+w*0.98f,
+ty-one.Y*sc/2),null,q,"White",TextAlignment.RIGHT,sc));}}}void Alarm(MySpriteDrawFrame f,float x,float y,float size,Color c){Color ink=c==Color.Black?Yellow:Color.Black;
+Box(f,"Triangle",x,y,size*1.1f,size,c);Box(f,"SquareSimple",x,y+size*0.05f,size*0.12f,size*0.32f,ink);Box(f,"SquareSimple",x,y+size*0.37f,size*0.12f,size*0.12f,ink);
+}void Box(MySpriteDrawFrame f,string sprite,float x,float y,float w,float h,Color c,double rot=0){f.Add(new MySprite(SpriteType.TEXTURE,sprite,new Vector2(x,y),new
+Vector2(w,h),c,null,TextAlignment.CENTER,(float)rot));}

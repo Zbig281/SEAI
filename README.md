@@ -10,7 +10,8 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [WelderPaoloDock](WelderPaoloDock/Script.cs) | Spawarka pa0l0s z osobnym przydziałem wolnego portu, także dla kilku kopii tego samego blueprintu. |
+| [WelderPaoloDock](WelderPaoloDock/Script.cs) | Spawarka 1.2: budowanie z projekcji, pobieranie komponentów i natywne radio nowej matki. |
+| [WelderPrintStation](WelderPrintStation/Script.cs) | Stacja projektora dla jednej spawarki; listy WDL1/WDL2, porcjowane wczytywanie dużych blueprintów. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -30,7 +31,7 @@ W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy
 
 Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](WelderPaoloDock/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
 
-We wszystkich tych skryptach pozostaw `DockChannel = "PaoloDock"` (także w Minerku). Wspólny kanał służy zgłoszeniom; odpowiedzi matka wysyła osobno do właściwego PB. Rozróżnia statki po rzeczywistym ID konektora, a LCD pokazuje także końcówkę ID przy nazwie. Nowa kopia blueprintu odrzuca odziedziczony port i matkę. Własny zapis tej samej spawarki zachowuje powiązanie po rekompilacji.
+**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Nowa spawarka **1.2** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
 
 Wersja **1.2** bazuje na nowym kodzie Pabla z 28.12.2026 i przywraca dodatek LCD. Argument **`dock`** prosi o wolny, działający konektor. Zajęty poprzedni port jest zastępowany innym; przy braku dostępnych portów dron czeka i ponawia zgłoszenia. Zachowano nową tabelę Pabla: maksymalnie 12 klientów, rezerwacje spawarek i kolejkę zgód na manewr. Faktycznie podłączony statek nadal zajmuje swój port. Pierwsze ręczne podłączenie pozwala wskazać konkretną matkę, gdy w zasięgu jest ich kilka.
 
@@ -38,9 +39,25 @@ Wersja **1.2** bazuje na nowym kodzie Pabla z 28.12.2026 i przywraca dodatek LCD
 
 Komendy spawarki: `dock` — powrót, `stop` — sterowanie ręczne, `wylot` — odlot obok bazy, `start` — budowanie, `reset` — reset zgłoszonych bloków **stacji budowy**, nie pamięci portów. Zachowano oryginalną obsługę pobierania komponentów i ładowania baterii.
 
-**Kanał budowy jest oddzielny:** `Channel = "SpeedyWelder"` obsługuje `.job`/`.weld`. Dwa osobne stanowiska budowy potrzebują różnych `Channel` w dronie i odpowiadających mu skryptach stanowiska, ale mogą korzystać z jednej matki i wspólnego `DockChannel`. Ten wariant rozdziela dokowanie; nie dodaje podziału bloków między dwóch spawaczy tego samego zlecenia. Nowa matka przyjmuje również zgłoszenia `.dron` na `DroneChannel = "PaoloWelder"`, a odpowiedzi dla obu protokołów wysyła unicastem. Spawarka musi obsługiwać odbiór skierowany do własnego PB.
+**Kanał budowy jest oddzielny:** `Channel = "SpeedyWelder"` obsługuje `.job`/`.weld`. Dwa osobne stanowiska budowy potrzebują różnych `Channel` w dronie i odpowiadających mu skryptach stanowiska, ale mogą korzystać z jednej matki i wspólnego `DockChannel`. Wariant stacji w tym repo przeznaczony jest dla jednej aktywnej spawarki na projekcję; nie rozdziela bloków między dwóch spawaczy. Nowa matka przyjmuje również zgłoszenia `.dron` na `DroneChannel = "PaoloWelder"`, a odpowiedzi dla obu protokołów wysyła unicastem. Spawarka musi obsługiwać odbiór skierowany do własnego PB.
 
 Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednoczesnych próśb, zajętych portów, wygaśnięcia rezerwacji, kopii blueprintu oraz odbioru osobnych odpowiedzi. Dokowanie fizyczne na serwerze wymaga sprawdzenia w grze.
+
+## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
+
+Zestaw przygotowany dla [blueprintu 3619923340](https://steamcommunity.com/sharedfiles/filedetails/?id=3619923340): **2319 bloków, jeden duży grid**.
+
+1. Na osobnej stacji budowy: PB, Projector, antena i zasilanie na jednym dużym gridzie. W **Custom Data PB stacji** wklej pełną listę bloków, następnie w edytorze kodu cały [WelderPrintStation/Script.cs](WelderPrintStation/Script.cs). Wczytaj ten sam statek w projektorze, ustaw połączenie ze stacją i postaw pierwszy blok ręcznie. Poczekaj na `LISTA OK`.
+2. Na dronie: cały [WelderPaoloDock/Script.cs](WelderPaoloDock/Script.cs). Podłącz do matki z materiałami i wydaj `start`. Przy tej projekcji uruchamiaj jedną spawarkę. `stop` przerywa, `dock` wraca do portu, `reset` zeruje zgłoszenia o blokach stacji.
+3. Kanał budowy stacji i drona to `SpeedyWelder`. Kanał dokowania spawarki to `PaoloWelder`, zgodny z `DroneChannel` matki. Obecnego kodu matki nie trzeba zastępować skryptem stacji.
+
+Spawarka pobiera komponenty przez konektor, spawa i wraca po następne. Do 10 t na kurs, z uwzględnieniem objętości kontenera; duży blok może wymagać kilku kursów. Wyjazd od 60% baterii, powrót przy 35%. W porcie ładuje baterie, zostawiając jedną w Auto. Brakujące części zleca montowni matki; brak surowców lub drożnego przenośnika powoduje oczekiwanie z opisem. Po zakończeniu wraca do matki. Stacja musi być nieruchoma, oddzielona od matki przestrzenią do manewru; wymagany odstęp podaje dron. Domyślne anteny stacji/drona: 2 km.
+
+**Lista MAS:** oryginalny WDL1 ma 144371 znaków, kompaktowy WDL2 — 93882 LF / 96250 CRLF. Zachowuje wszystkie bloki, orientacje, granice, połączenia i receptury. Stacja obsługuje oba formaty, ładuje je i układa kandydatów w porcjach. Plik `MAS_MobileBase.blocks.txt` oraz instrukcja zostały dostarczone lokalnie w `Assistant/BuildPlans/3619923340`; w tym repo są tylko skrypty, README i licencje, bez blueprintów i danych użytkownika.
+
+Lista nie zawiera stałej kolejności dopasowanej do konkretnego stanowiska. Do jej wyliczenia potrzebny jest blueprint stacji z ustawioną projekcją. Obecnie kolejność dobierana jest na bieżąco; zabudowane wnętrze może wymagać ręcznego dokończenia. Status pancerza jest szacowany ze zużycia materiałów i zgłoszeń spawarki. Po rekompilacji dron pozostaje zatrzymany/zadokowany; start wymaga komendy. Log ostatnich 80 zdarzeń znajduje się w Custom Data **drona**, a lista bloków — w Custom Data **stacji**.
+
+Sprawdzone offline: kompilacja pełnego kodu w C# 5 względem bibliotek gry, zgodność 2319 rekordów WDL1/WDL2, błędne listy, porcjowane mapowanie/sortowanie, przekazanie zlecenia i części do nowego drona, potwierdzenie spawania i zakończenia, zapis/kopia PB, radio matki, NoPort, STOP i tryby ładowania. Użyto pełnego kodu z atrapami interfejsów gry. Lot, fizyka i pełna budowa na serwerze wymagają sprawdzenia w grze.
 
 ## Panel kontroli doków matki
 
@@ -125,4 +142,4 @@ Kompilacja Source/Script obu skryptów przeszła offline. **275 kontroli radia, 
 
 Licencja projektu: **GNU GPLv3**, pełny tekst w [LICENSE.txt](LICENSE.txt).
 
-Warianty StartShip i spawarka zachowują licencję MIT autora **pa0l0s**. Warunki znajdują się przy poszczególnych skryptach: [StartShip/LICENSE](StartShip/LICENSE), [StartShipSurvivalKit/LICENSE](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock/LICENSE](StartShipPaoloDock/LICENSE), [WelderPaoloDock/LICENSE](WelderPaoloDock/LICENSE).
+Warianty StartShip i spawarka zachowują licencję MIT autora **pa0l0s**. Warunki znajdują się przy poszczególnych skryptach: [StartShip/LICENSE](StartShip/LICENSE), [StartShipSurvivalKit/LICENSE](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock/LICENSE](StartShipPaoloDock/LICENSE), [WelderPaoloDock/LICENSE](WelderPaoloDock/LICENSE), [WelderPrintStation/LICENSE](WelderPrintStation/LICENSE).
