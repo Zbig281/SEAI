@@ -1,7 +1,7 @@
-// SEAI / MINEREK 3.5.6 / KOPANIE + RADIO DOK + RADAR 3x3
+// SEAI / MINEREK 3.5.7 / KOPANIE + RADIO DOK + RADAR 3x3
 // ARGUMENTY (Run / Uruchom):
 // start - odlot, skan przodem, kopanie, powrot do matki.
-// kop - kop tutaj przy skale; bez skaly szukaj jak start.
+// kop - kop z BIEZACEJ pozycji i w BIEZACYM kierunku; bez szukania.
 // stop - przerwij automat, hamuj, oddaj sterowanie.
 // reset - zapomnij zadanie; mapa, zloza i dok zostaja.
 // kontynuuj - wznow po stop (do ponownej kompilacji).
@@ -22,8 +22,8 @@ static readonly double NavApproachSpeed=5;// m/s na koncowym dolocie do asteroid
 const string MapLcdName="";// Puste: [SEAI] MAP albo dolny z dwoch LCD. Gorny pokazuje cargo/status.
 const int MapMaxAsteroids=512;// Historia w Storage PB; pelna mapa nie usuwa starych wpisow.
 // USTAWIENIA KOPANIA: pierwszy otwor tutaj; 4 = 2x2, 9 = 3x3, 25 = 5x5.
-const double MinerDepth=20;// Metry OD POZYCJI STARTU; wspolna plaszczyzna dna wszystkich otworow.
-const int MinerHoles=50;// 1..100. 64 = kwadrat 8x8; 100 = 10x10.
+const double MinerDepth=30;// Metry OD POZYCJI STARTU; wspolna plaszczyzna dna wszystkich otworow.
+const int MinerHoles=9;// 1..100. 9 = kwadrat 3x3; 100 = 10x10.
 const double MinerSpacing=0;// Metry miedzy osiami. 0 = obrys statku + 0.5 m.
 static readonly bool MinerRequireTunnelCoverage=false;// Blokady gabarytow OFF; true sprawdza przekroj i wystajacy dziob.
 const double MinerDigSpeed=0.25;// m/s; do 0.5. Powolne kopanie do przodu.
@@ -115,7 +115,7 @@ MapLoad();
 FlightLoad();
 MinerRecover();
 NavDiscover();NavResetProbes();
-FlightAdd("BOOT 3.5.6");
+FlightAdd("BOOT 3.5.7");
 if(minerMessage!="GOTOWY / start")minerLcdUntil=15;
 }
 public void Save(){Storage=(autoUnload?"unload=on":"unload=off")+DockStorage()+CycleStorage()+MapStorage()+FlightStorage()+MinerOwnership();}
@@ -221,7 +221,7 @@ void FlightExport()
 try{
 const string begin="[SEAI FLIGHT LOG]",end="[/SEAI FLIGHT LOG]";
 string data=Me.CustomData??"";int a=data.LastIndexOf(begin,StringComparison.Ordinal),b=a<0?-1:data.IndexOf(end,a,StringComparison.Ordinal);
-string block=begin+"\n3.5.6 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
+string block=begin+"\n3.5.7 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
 Me.CustomData=a>=0&&b>=a?data.Substring(0,a)+block+data.Substring(b+end.Length):data+"\n"+block;
 }catch{Echo("LOG: BLAD ZAPISU Custom Data PB");}
 }
@@ -1823,7 +1823,7 @@ Label(f,"A = ASTEROIDA   M = MATKA   KRESKA = WYSOKOSC",256,h*.975f,476,h*.03f,d
 }
 // ---- END MAP ----
 // ---- NAVIGATION: own-grid cameras, autonomous search and approach ----
-enum NavStage {Off,Observe,Service,Depart,Search,Travel,Gate,Approach}
+enum NavStage {Off,Service,Depart,Search,Travel,Gate,Approach}
 NavStage navStage,navPaused;
 bool navRun,navResumeRun,navResumeDock;
 int navResumeCycle,navNode,navScanFace,navScanCell,navScanMask,navProbeIndex,navAvoidCount;
@@ -1932,6 +1932,16 @@ Runtime.UpdateFrequency=UpdateFrequency.Update10;return;
 }
 navRun=navResumeRun;MinerCommand("kontynuuj");return;
 }
+if(command=="kop")
+{
+MinerCommand("miner");
+if(minerActive)
+{
+navRun=true;navPaused=NavStage.Off;navResumeDock=false;navResumeCycle=0;
+autoUnload=true;Save();
+}
+return;
+}
 if(minerMission!=null&&minerMission.ShaftKnown&&minerMission.Phase!=MinerPhase.Done)
 {minerMessage="TUNEL ZAPAMIETANY / kontynuuj / dock / reset";return;}
 string problem=MinerScan();if(problem.Length==0)problem=NavCoverage();
@@ -1945,7 +1955,7 @@ navRun=true;navPaused=NavStage.Off;navResumeDock=false;navResumeCycle=0;minerMis
 navNode=navScanFace=navScanCell=navScanMask=navAvoidCount=0;navAge=navScanAge=0;navRock=0;navAvoid=false;navObstacles.Clear();navCandidate=new MyDetectedEntityInfo();
 navHome=dockHavePose?dockCenter:minerSeat.GetPosition();
 navSearchForward=navForward=minerSeat.WorldMatrix.Forward;navSearchUp=navUp=minerSeat.WorldMatrix.Up;
-navStage=connected?NavStage.Service:command=="kop"?NavStage.Observe:NavStage.Search;cycleChargeHold=false;autoUnload=true;NavResetProbes();
+navStage=connected?NavStage.Service:NavStage.Search;cycleChargeHold=false;autoUnload=true;NavResetProbes();
 if(connected)
 {
 if(dockOwn.OtherConnector!=null){dockBoundPort=dockPortId=dockOwn.OtherConnector.EntityId;DockSend(0);}
@@ -2012,23 +2022,6 @@ dockOwn.Enabled=true;cycleConnector=0;DockRelease();
 navStage=NavStage.Search;navAge=0;Save();return;
 }
 string resource=MinerResourceLimit();if(resource.Length>0){NavReturn("POWROT: "+resource);return;}
-if(navStage==NavStage.Observe)
-{
-if(mapTarget!=null){navStage=NavStage.Search;return;}
-NavHold("SPRAWDZAM ASTEROIDE PRZED WIERTLAMI");
-if(minerSeat.GetShipSpeed()>.1)return;
-Vector3D start=minerSeat.GetPosition();double range=Math.Max(30,minerTip+10);
-MyDetectedEntityInfo hit;
-if(!NavRay(start+navForward*range,out hit)){minerMessage="LADUJE PRZEDNIE KAMERY";return;}
-if(NavAsteroid(hit))
-{
-double distance=Vector3D.Dot(hit.HitPosition.Value-start,navForward);
-if(distance<=minerTip+10&&distance<minerTip+MinerDepth-.5)
-{navRock=hit.EntityId;NavMine(distance);return;}
-NavSelect(hit,start);return;
-}
-NavRemember(hit);navStage=NavStage.Search;navAge=0;return;
-}
 if(navStage==NavStage.Search)
 {
 if(DockFresh())navHome=dockCenter;
@@ -2318,9 +2311,9 @@ void DrawNav()
 using(var frame=screen.DrawFrame())
 {
 float h=canvasHeight;Rect(frame,0,0,512,h,background);
-string title=navStage==NavStage.Service?"PRZYGOTOWANIE":navStage==NavStage.Depart?"ODLOT":navStage==NavStage.Search||navStage==NavStage.Observe?"SZUKAM ASTEROIDY":"LOT DO ASTEROIDY";
+string title=navStage==NavStage.Service?"PRZYGOTOWANIE":navStage==NavStage.Depart?"ODLOT":navStage==NavStage.Search?"SZUKAM ASTEROIDY":"LOT DO ASTEROIDY";
 Label(frame,title,222,h*.12f,396,h*.12f,cyan,TextAlignment.CENTER);DrawRadioIcon(frame);
-Label(frame,navStage==NavStage.Service?(cycleLevel*100).ToString("0.0")+"%":navStage==NavStage.Search||navStage==NavStage.Observe?(NavSearchRadius/1000).ToString("0")+" km":navDistance.ToString("0.0")+" m",256,h*.32f,476,h*.16f,white,TextAlignment.CENTER);
+Label(frame,navStage==NavStage.Service?(cycleLevel*100).ToString("0.0")+"%":navStage==NavStage.Search?(NavSearchRadius/1000).ToString("0")+" km":navDistance.ToString("0.0")+" m",256,h*.32f,476,h*.16f,white,TextAlignment.CENTER);
 Label(frame,"PLAN "+MinerHoles+" OTW. / "+MinerDepth+" m",256,h*.49f,476,h*.08f,white,TextAlignment.CENTER);
 DrawMinerNotice(frame,minerMessage,white);
 Label(frame,"stop = STERUJ RECZNIE",256,h*.93f,476,h*.08f,amber,TextAlignment.CENTER);

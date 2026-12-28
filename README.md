@@ -96,7 +96,7 @@ Minerek steruje blokami wyłącznie na swoim gridzie. Po podłączeniu przekazuj
 | Argument | Działanie |
 |---|---|
 | `start` | Uruchom wyprawę: odlot, szukanie asteroidy, kopanie i powrót. |
-| `kop` | Zacznij przy asteroidzie przed dziobem; jeśli jej nie ma, rozpocznij szukanie. |
+| `kop` | Rozpocznij serię z bieżącej pozycji i w bieżącym kierunku. Nie szukaj innej asteroidy. |
 | `stop` | Zatrzymaj automat, włącz tłumiki i oddaj sterowanie graczowi. |
 | `kontynuuj` | Wznów przerwane zadanie w bieżącej sesji skryptu. |
 | `dock` | Wycofaj się z kopania, zadokuj u matki i pozostań przy niej. |
@@ -108,12 +108,12 @@ Rodzaj rudy jest zapamiętywany na podstawie urobku. Kamera wykrywa asteroidę i
 
 ### Ustawienia kopania
 
-Parametry znajdują się na samej górze kodu. Domyślne wartości w wersji **3.5.6**:
+Parametry znajdują się na samej górze kodu. Wartości w wersji **3.5.7**, zachowane z ostatniego skryptu użytkownika:
 
 | Parametr | Wartość | Znaczenie |
 |---|---:|---|
-| `MinerDepth` | `20` | Głębokość w metrach od pozycji rozpoczęcia. |
-| `MinerHoles` | `50` | Liczba otworów, dozwolone 1–100. |
+| `MinerDepth` | `30` | Głębokość w metrach od pozycji rozpoczęcia. |
+| `MinerHoles` | `9` | Liczba otworów, dozwolone 1–100. |
 | `MinerSpacing` | `0` | Automatyczny odstęp na podstawie obrysu statku; większa wartość ustawia metry ręcznie. |
 | `MinerCargoLimit` | `0.90` | Powrót przy 90% zapełnienia kontenerów lub wierteł. |
 | `NavSearchRadius` | `10000` | Promień poszukiwania od ostatniej znanej matki lub początku wyprawy. |
@@ -136,9 +136,9 @@ Gdy dronka utknie albo wybierze nieprawidłowy ruch, użyj **`stop`**, następni
 
 Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w jego **Storage**. Kompilacja nie uruchamia lotu i nie zachowuje aktywnej serii kopania — nową serię rozpocznij przez `start` lub `kop`.
 
-**Stan 3.5.6:** brak przydziału przy działającym radiu wyświetla „RADIO OK / BRAK PRZYDZIALU”, zamiast błędnego oczekiwania na radio. Zachowano obsługę nowej matki z 3.5.5: `PaoloDock`, unieważnianie zgody po NoPort, ostatnią pozycję jako wskazówkę powrotu i wycofanie po starej osi przy zmianie portu w korytarzu. Niedokończone ręczne `dock bind` po odłączeniu nie blokuje wyboru innego wolnego portu. Kopanie, mapa, ustawienia kamer i anten pozostają zachowane.
+**Stan 3.5.7:** samo `kop` uruchamia sterownik kopania z aktualnej pozycji i orientacji. Wcześniej nietrafiony promień przed dziobem przełączał tę komendę na autonomiczne szukanie. Teraz kamera wykonuje lokalny pomiar przed wiertłami; puste trafienie nie zmienia zadania ani kierunku. `start` nadal uruchamia pełną wyprawę, a `kop uran` / `start uran` lot do zapisanego złoża. Przed `kop` zatrzymaj statek; po `stop` bieżącą serię wznawia `kontynuuj`. Zakończenie serii nadal zleca powrót do matki. Zachowano mapę, port, ustawienia kamer, anten i obsługę nowej matki z 3.5.5/3.5.6, w tym „RADIO OK / BRAK PRZYDZIALU” po NoPort.
 
-Kompilacja Source/Script obu skryptów przeszła offline. **275 kontroli radia, nawigacji, serwisu i logów** z matką SEAI 1.2 oraz **269 z oryginalną nową matką Pabla** przeszło, w tym przypadek dwóch zajętych portów i trzeciego odrzuconego przez obrys przy wylocie. Wyłączenie tej kontroli pozwala na przydział trzeciego portu, bez przejmowania zajętych. Użyto rzeczywistych metod protokołu i próbkowania korytarza, lecz bloki i fizyka są atrapami; wymagane jest potwierdzenie w grze. Pełny Script.cs mieści się w limicie PB także przy CRLF.
+Kompilacja Source/Script Minerka przeszła offline. **216 kontroli kopania** oraz **292 kontrole radia, nawigacji, serwisu i logów** z matką SEAI 1.2 przeszły, w tym ręczne `kop` przy pustym promieniu, pozycja początku, stop/wznowienie, pełna seria 9 × 30 m i przydział wolnego portu. Router komend, sterownik kopania i protokół są wyodrębnione z rzeczywistego kodu, lecz bloki i fizyka są atrapami; wymagane jest potwierdzenie w grze. Pełny Script.cs mieści się w limicie PB także przy CRLF.
 
 ## Źródła i licencje
 
