@@ -1,6 +1,6 @@
 # SEAI — Space Engineers
 
-> **Spawarka 1.8.3 — wstrzymana po zgłoszeniu zniszczenia drona (28.12.2026).** Nie uruchamiaj tej wersji na kolejnej spawarce. Potwierdzono brak kontroli miejsca na obrót kadłuba podczas ustawiania kamery; dokładny przebieg incydentu nie został jeszcze ustalony. Wyniki offline opisane niżej nie potwierdzają działania w grze.
+> **Aktualny zestaw: spawarka 1.8.4 + stacja projektora 1.3.1.** Poprawiono ponawianie zasłoniętego podejścia, dolot po krótkich odcinkach i ustawianie kamer. Sprawdzone offline; pełny cykl na serwerze pozostaje do potwierdzenia. Przyczyna wcześniejszego zniszczenia drona nie została ustalona.
 
 Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
 
@@ -12,8 +12,8 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.3: pełna partia komponentów, dobór zadań do cargo, poprawiony lot i odklinowanie. |
-| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3: przejście jednej komórki, zadania do materiałów drona, warstwy i wbudowany MAS 2319 bloków. |
+| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.4: pełna partia komponentów, dobór zadań do cargo, poprawiony lot i odklinowanie. |
+| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3.1: przejście jednej komórki, zadania do materiałów drona, warstwy i wbudowany MAS 2319 bloków. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -33,7 +33,7 @@ W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy
 
 Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](Spawarka_PB/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
 
-**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **1.8.3** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
+**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **1.8.4** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
 
 Wersja **1.2** bazuje na nowym kodzie Pabla z 28.12.2026 i przywraca dodatek LCD. Argument **`dock`** prosi o wolny, działający konektor. Zajęty poprzedni port jest zastępowany innym; przy braku dostępnych portów dron czeka i ponawia zgłoszenia. Zachowano nową tabelę Pabla: maksymalnie 12 klientów, rezerwacje spawarek i kolejkę zgód na manewr. Faktycznie podłączony statek nadal zajmuje swój port. Pierwsze ręczne podłączenie pozwala wskazać konkretną matkę, gdy w zasięgu jest ich kilka.
 
@@ -47,17 +47,23 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 
 ## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
 
+**Poprawka 1.8.4 / stacja 1.3.1:** po 10 sekundach braku postępu w zasłoniętym dolocie dron zgłasza dokładny blok, komórkę i stronę podejścia. Stacja odrzuca tę stronę i próbuje innej, zamiast kierować go stale pod tę samą ścianę. Opóźnione i powtórzone zgłoszenia nie odrzucają nowego podejścia. Przed wysłaniem zlecenia ponownie sprawdza drogę względem faktycznie zbudowanych komórek. Odrzucenie strony nie oznacza ukończenia bloku.
+
+Przy widocznym bezpośrednim korytarzu dolot jest jednym odcinkiem z ciągłym skanowaniem i hamowaniem według masy/ciągu, zamiast hamowania co 6 m. Krótkie kroki pozostają przy szukaniu lokalnego objazdu. Sprawdzany jest kąt całego przekroju próbek kamery; promienie poza kątem wywołują ustawienie kamery, a nie nieskończone oczekiwanie na jej ładowanie. Przy znanej pobliskiej budowie duży obrót wymaga miejsca na kadłub; jeśli go brak, najpierw wybiera zaobserwowany prosty wylot bez zmiany orientacji. Obrys trasy jest aktualizowany po obrocie. Nie jest to pełna rekonstrukcja otoczenia ani dowód braku kolizji w grze.
+
+Zestaw przeszedł kompilację C#5 i testy offline. Model 16,3 t pokonał widoczny odcinek 180 m w 32,2 s (szczyt 11,3 m/s); to wynik uproszczonej symulacji sterowania, nie pomiar z serwera. Zachowano CONFIG, załadunek, blueprint i postęp.
+
 **Poprawka 1.8.3:** usunięto pętlę `POWROT / CZEKAM NA SKAN / w kierunku=0`. Po bocznej korekcie trasy lub przesunięciu punktu dron hamuje i ustawia działającą kamerę na aktualny kierunek ruchu. Podczas obrotu utrzymuje wybrane ustawienie, a po skanie kontynuuje do tego samego punktu. Obsługuje także kamerę zamontowaną poprzecznie do konektora. Nie zmienia zoomu, zasięgu kamer, konfiguracji ani projektu. Nowa regresja odtwarza błąd na 1.8.2; 16 modeli ze sztywno zamontowanymi kamerami i obrotem wynikającym z poleceń żyroskopów przechodzi na 1.8.3. Pełne testy offline: 118411 asercji i kompilacja C#5 Source/Script PASS. Nie jest to potwierdzenie fizyki serwera.
 
 **Poprawka 1.8.2:** kamera z wynikiem 6/9, gdzie pozostałe promienie zasłania wyłącznie własny kadłub, nie zatrzymuje już drona bez końca. Przy wolnym promieniu środkowym i co najmniej 5/9 wolnych próbek dopuszcza `WIDOK CZESCIOWY` z prędkością zadaną do 1 m/s i dalszym skanowaniem. Dotyczy objazdu, wycofania i odklinowania. Nie oznacza pełnej widoczności zasłoniętych miejsc. Trafienia w obce obiekty blokują ruch; brak zasięgu/naładowania nie jest wolnym skanem. Zasłonięty środek wywołuje próbę innego kierunku po 10 s. Projektor 1.3 pozostaje bez zmian. Kompilacja i regresja offline 118090 asercji PASS; fizyka serwera niezweryfikowana.
 
 **Poprawka 1.8.1:** usunięto pętlę `OMIJAM BUDOWE / 1/3 / 0.03 m`. Dron kończy przekroczenie płaszczyzny narożnika, hamuje przed zmianą odcinka i monitoruje także zastój przy bardzo małym zadanym ruchu. Nie trzeba resetować projektu; stacja 1.3 bez zmian. Test odtworzył brak reakcji starej wersji po 10 sekundach; 18 przebiegów Build/Home sprawdzono z wartościami faktycznie zapisanymi do atrap silników, a cała regresja dała 118018 asercji. To test offline, nie potwierdzenie fizyki serwera.
 
-Aktualny zestaw: **spawarka 1.8.3 + stacja projektora 1.3**. Jeśli stacja ma już wersję 1.3, podmień tylko PB spawarki. Przy starszym zestawie zaktualizuj oba PB; matka pozostaje bez zmian.
+Aktualny zestaw: **spawarka 1.8.4 + stacja projektora 1.3.1**. Zaktualizuj oba PB: nowy komunikat o odrzuceniu konkretnej strony wymaga nowej stacji.
 
 1. Na spawarce uruchom `stop`.
-2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.3](Spawarka_PB/Script.cs).
+2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.1](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
+3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.4](Spawarka_PB/Script.cs).
 4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, także poza portem. Nie używaj `reset` i nie przesuwaj istniejącej projekcji.
 
 Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, zgodny z `DroneChannel` matki. `.cargo` i `.cargo.reply` wymagają obu nowych wersji. Jedna aktywna spawarka na projekcję.
@@ -76,7 +82,7 @@ Aktualizacja zachowuje postęp. Jednorazowo usuwa stare odrzucenia stron podejś
 
 Bateria: powrót przy 35%, wylot do pracy od 60%. W porcie ładuje baterie, zostawiając jedną w Auto. Po ukończeniu wraca do matki. Budowa zakłada nieruchomą stację w kosmosie. Rekompilacja nie rozpoczyna lotu. Log: Custom Data drona, `=== DZIENNIK DRONA ===`.
 
-**Sprawdzenia:** C# 5 względem bibliotek gry, Source i Script bez ostrzeżeń; 117739 asercji offline. Kolejka wszystkich 2319 bloków MAS, mocowania/moduły, migracja, transfery komponentów w modelu czterech pojemności kontenera, dobór pracy do materiałów, komunikacja, wycofanie, kamery i manewry z różną masą/ciągiem. Oba kody mieszczą się w 100000 znaków także z CRLF. To atrapy PB i uproszczone modele ruchu, nie potwierdzenie pełnej budowy ani kolizji na serwerze.
+**Sprawdzenia:** C# 5 względem bibliotek gry, Source i Script bez ostrzeżeń; 118544 asercji offline, w tym zgłoszenie strony bloku 848, nowa ściana po przydziale, opóźnione wiadomości, dolot 180 m i obrót z wymiarami blueprintu 2,5 × 2,5 × 5,5 m. Kolejka wszystkich 2319 bloków MAS, mocowania/moduły, migracja, transfery komponentów w modelu czterech pojemności kontenera, dobór pracy do materiałów, komunikacja, wycofanie, kamery i manewry z różną masą/ciągiem. Oba kody mieszczą się w 100000 znaków także z CRLF. To atrapy PB i uproszczone modele ruchu, nie potwierdzenie pełnej budowy ani kolizji na serwerze.
 
 ## Panel kontroli doków matki
 

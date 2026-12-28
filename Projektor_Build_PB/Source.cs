@@ -1,4 +1,4 @@
-// SEAI STACJA DRUKOWANIA 1.3 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
+// SEAI STACJA DRUKOWANIA 1.3.1 / MAS_MobileBase v_1_0 / 2319 blokow / jedna spawarka
 // Cala lista jest w tym kodzie. Wklej calosc do EDIT; Custom Data nie wymaga zmiany.
 // Projektor: blueprint Workshop 3619923340. Argument reset: zapomnij zgloszenia blokow. Start/stop na PB SPAWARKI.
 // ------- CONFIG -------
@@ -398,8 +398,13 @@ if (_c == null || placeAt >= 0) return;
 for (int received = 0; received < 32 && _N.HasPendingMessage; received++)
 {
 var m = _N.AcceptMessage();
-if (!(m.Data is MyTuple<int, int, int>)) continue;
-var d = (MyTuple<int, int, int>)m.Data;
+MyTuple<int, int, int> d;
+if(m.Data is MyTuple<int,int,int,Vector3I,Vector3I>) {
+var face=(MyTuple<int,int,int,Vector3I,Vector3I>)m.Data;
+if(face.Item2!=3 || face.Item1!=_f || face.Item4!=_aa || face.Item5!=_P)continue;
+d=new MyTuple<int,int,int>(face.Item1,face.Item2,face.Item3);
+} else if(m.Data is MyTuple<int,int,int>) d=(MyTuple<int,int,int>)m.Data;
+else continue;
 _A = _e;
 _Z = d.Item2 == 1 ? d.Item1 : -1;
 if (d.Item2 == 1) _Y = _e;
@@ -421,7 +426,7 @@ void Send()
 {
 if (!Busy)
 {
-_f = _g && (_j || _I) ? _p : -1;
+_f = _g && (_j || _I) && AssignedWayClear() ? _p : -1;
 _aa = _X; _P = _L;
 }
 if (_e - _O < 0.3) return;
@@ -593,7 +598,7 @@ return true;
 string Name(Block b) { return b.K.Sub.Length > 0 ? b.K.Sub : b.K.Type; }
 void Show()
 {
-var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.3 / LISTA WBUDOWANA" : "STACJA 1.3 / CUSTOM DATA");
+var sb = new StringBuilder(UseEmbeddedBlueprint ? "STACJA 1.3.1 / LISTA WBUDOWANA" : "STACJA 1.3.1 / CUSTOM DATA");
 if (_q.Length > 0) sb.Append(": ").Append(_q);
 sb.Append('\n');
 if (_h.Length > 0) sb.Append(_h);
@@ -713,10 +718,28 @@ if (_a[id].S == St.There || _a[id].S == St.Done) { layerVerified.Add(id); _k.Rem
 }
 if (id == layerJob && (what == 2 || what == 3))
 {
+if (what == 3)
+{
+_p = _f = _Z = -1; accessCandidate = -1; _b = _a.Count + 2;
+layerNote = "SZUKAM INNEJ STRONY BLOKU";
+return;
+}
 layerJob = -1; _p = -1; layerSupport = false;
 accessCandidate = -1;
 sortAt = -1; _b = -1;
 }
+}
+bool AssignedWayClear()
+{
+if (_p < 0) return true;
+int d = Array.IndexOf(Dirs, _L);
+accessBudgetYield = false;
+bool clear = d >= 0 && !_l.Contains(_p * 6 + d) && Free(_X, d, false);
+if (accessBudgetYield) return false;
+if (clear) return true;
+_p = _f = -1; accessCandidate = -1; _b = _a.Count + 2;
+layerNote = "DOJSCIE ZASLONIETE / SZUKAM INNEJ STRONY";
+return false;
 }
 string LayerStorage()
 {
@@ -819,7 +842,13 @@ return;
 if (accessAt < _a.Count) return;
 }
 SetState(id, Look(b)); accessCandidate = -1;
-if (LayerPending(id) && b.S != St.Wrong) LayerAssign(id, accessCell, accessDir, accessSupport);
+if (LayerPending(id) && b.S != St.Wrong)
+{
+Vector3I cell, dir; accessBudgetYield = false;
+if (Way(id, out cell, out dir)) LayerAssign(id, cell, dir, accessSupport);
+else if (accessBudgetYield) accessCandidate = id;
+else { _b = _a.Count + 2; layerNote = "DOJSCIE ZMIENIONE / SZUKAM DALEJ"; }
+}
 else _b = -1;
 }
 void SupportSeed(int id)
