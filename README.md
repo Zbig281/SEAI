@@ -10,7 +10,7 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [WelderPaoloDock](WelderPaoloDock/Script.cs) | Spawarka 1.7: automatyczna pojemność kontenera, większe partie komponentów, wycofanie do 30 m, kamery i start poza dokiem. |
+| [WelderPaoloDock](WelderPaoloDock/Script.cs) | Spawarka 1.7.1: odblokowanie zachowuje zadanie, dokładne powody powrotu po części, automatyczna pojemność i wycofanie do 30 m. |
 | [WelderPrintStation](WelderPrintStation/Script.cs) | Stacja 1.2.2: niedostępny blok nie zatrzymuje innych dostępnych prac; warstwy, mocowania i lista MAS 2319 bloków w kodzie. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
@@ -37,13 +37,17 @@ Wersja **1.2** bazuje na nowym kodzie Pabla z 28.12.2026 i przywraca dodatek LCD
 
 **`DockCheckClearance = false`** wyłącza odmowę portu na podstawie uproszczonego obrysu korytarza, zgłaszaną wcześniej jako „zasłonięty wylot 0 m”. To ustawienie dla konstrukcji, której prześwit sprawdził gracz. Nie wyłącza sprawdzania zajętości, sprawności portu ani zgody matki. `true` przywraca oryginalną kontrolę geometryczną Pabla.
 
-Komendy spawarki: `dock` — powrót, `stop` — sterowanie ręczne, `wylot` — odlot obok bazy, `start` / `kontynuuj` — budowanie również poza portem, `odblokuj` — skanowanie dróg wyjścia i powrót, `reset` — reset zgłoszonych bloków **stacji budowy**, nie pamięci portów. Zachowano obsługę pobierania komponentów i ładowania baterii.
+Komendy spawarki: `dock` — powrót, `stop` — sterowanie ręczne, `wylot` — odlot obok bazy, `start` / `kontynuuj` — budowanie również poza portem, `odblokuj` — skanowanie dróg wyjścia i wznowienie przerwanego zadania, `reset` — reset zgłoszonych bloków **stacji budowy**, nie pamięci portów. Po `stop` lub rekompilacji samo `odblokuj` kończy się postojem; do budowy służy `kontynuuj`. Zachowano obsługę pobierania komponentów i ładowania baterii.
 
 **Kanał budowy jest oddzielny:** `Channel = "SpeedyWelder"` obsługuje `.job`/`.weld`. Dwa osobne stanowiska budowy potrzebują różnych `Channel` w dronie i odpowiadających mu skryptach stanowiska, ale mogą korzystać z jednej matki i wspólnego `DockChannel`. Wariant stacji w tym repo przeznaczony jest dla jednej aktywnej spawarki na projekcję; nie rozdziela bloków między dwóch spawaczy. Nowa matka przyjmuje również zgłoszenia `.dron` na `DroneChannel = "PaoloWelder"`, a odpowiedzi dla obu protokołów wysyła unicastem. Spawarka musi obsługiwać odbiór skierowany do własnego PB.
 
 Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednoczesnych próśb, zajętych portów, wygaśnięcia rezerwacji, kopii blueprintu oraz odbioru osobnych odpowiedzi. Dokowanie fizyczne na serwerze wymaga sprawdzenia w grze.
 
 ## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
+
+**Spawarka 1.7.1:** poprawiono `odblokuj`, które wcześniej zawsze kierowało drona do matki i wyłączało dalszą budowę, niezależnie od ładunku. Teraz po awarii lotu zachowuje poprzednie zadanie: budowa wraca do budowy, powrót do portu pozostaje powrotem. Przy automatycznym uzupełnianiu zachowuje zamiar kontynuowania po załadunku. `start` podczas odblokowywania powrotu również przełącza na budowę po wyhamowaniu. `stop` przerywa; rekompilacja nadal nie uruchamia lotu. Powrót po części opisuje konkretne braki w formacie `mam/potrzeba`, ID bloku i rzeczywiste litry ładunku. Zmiany ID zleceń mają osobne wpisy w dzienniku. Pełny kontener może nadal nie zawierać części potrzebnych do bieżącego bloku — ta wersja nie dobiera innych bloków według zawartości ładunku i nie zmienia tras omijania.
+
+Instalacja 1.7.1: `stop`, pełny **[kod spawarki](WelderPaoloDock/Script.cs)** do **Edit PB drona**, następnie `kontynuuj`. Stacja projektora 1.2.2 i matka nie wymagają podmiany; nie używaj `reset`. Kompilacja C# 5 i 117428 asercji offline przeszły; fizyczny manewr na serwerze pozostaje do sprawdzenia.
 
 Zestaw przygotowany dla [blueprintu 3619923340](https://steamcommunity.com/sharedfiles/filedetails/?id=3619923340): **2319 bloków, jeden duży grid**.
 
