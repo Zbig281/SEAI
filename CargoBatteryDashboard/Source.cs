@@ -1,4 +1,4 @@
-// SEAI / MINEREK 3.5.7 / KOPANIE + RADIO DOK + RADAR 3x3
+// SEAI / MINEREK 3.5.8 / KOPANIE + RADIO DOK + RADAR 3x3
 // ARGUMENTY (Run / Uruchom):
 // start - odlot, skan przodem, kopanie, powrot do matki.
 // kop - kop z BIEZACEJ pozycji i w BIEZACYM kierunku; bez szukania.
@@ -115,7 +115,7 @@ MapLoad();
 FlightLoad();
 MinerRecover();
 NavDiscover();NavResetProbes();
-FlightAdd("BOOT 3.5.7");
+FlightAdd("BOOT 3.5.8");
 if(minerMessage!="GOTOWY / start")minerLcdUntil=15;
 }
 public void Save(){Storage=(autoUnload?"unload=on":"unload=off")+DockStorage()+CycleStorage()+MapStorage()+FlightStorage()+MinerOwnership();}
@@ -188,6 +188,7 @@ void FlightAdd(string why)
 try{
 why=why.Replace('\n',' ').Replace('\r',' ').Replace('|','/');if(why.Length>110)why=why.Substring(0,110);
 var s=new StringBuilder("FL1|").Append(++flightSequence).Append('|').Append(minerClock.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture)).Append('|').Append(why).Append('|').Append(FlightState());
+if(CycleWaiting())s.Append('|').Append(cycleReport);
 if(MinerOwn(minerSeat))
 {
 var v=minerSeat.GetShipVelocities();
@@ -208,8 +209,9 @@ FlightKeep(s.ToString());
 void FlightTick()
 {
 string state=FlightState();
-if(state!=flightState||minerOwned&&minerClock-flightSample>=2)
-{FlightAdd(minerMessage);flightState=state;flightSample=minerClock;}
+bool service=CycleWaiting();
+if(state!=flightState||(minerOwned||service)&&minerClock-flightSample>=(service?10:2))
+{FlightAdd(minerMessage);flightState=state;flightSample=minerClock;if(service)FlightExport();}
 }
 void FlightRay(IMyCameraBlock camera,MyDetectedEntityInfo hit)
 {
@@ -221,7 +223,7 @@ void FlightExport()
 try{
 const string begin="[SEAI FLIGHT LOG]",end="[/SEAI FLIGHT LOG]";
 string data=Me.CustomData??"";int a=data.LastIndexOf(begin,StringComparison.Ordinal),b=a<0?-1:data.IndexOf(end,a,StringComparison.Ordinal);
-string block=begin+"\n3.5.7 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
+string block=begin+"\n3.5.8 | t = seconds since boot | M=phase/hole/shift D=dock N=nav C=service | p/v/w/f=position/velocity/spin/forward\n"+string.Join("\n",flightRows)+"\n"+end;
 Me.CustomData=a>=0&&b>=a?data.Substring(0,a)+block+data.Substring(b+end.Length):data+"\n"+block;
 }catch{Echo("LOG: BLAD ZAPISU Custom Data PB");}
 }
@@ -1266,12 +1268,13 @@ int cycleStage;// 0 off, 1 awaiting service, 2 undocking, 3 return, 4 tunnel ent
 bool cycleChargeHold;
 long cycleConnector;
 double cycleAge,cycleLevel,cycleDistance;
-Vector3D cycleExit,cycleHeading,cycleUp;
+string cycleReport="";
 readonly HashSet<long>cyclePower=new HashSet<long>();
 readonly List<IMyBatteryBlock>cycleBats=new List<IMyBatteryBlock>();
 readonly List<IMyShipConnector>cycleLinks=new List<IMyShipConnector>();
 readonly List<IMyTerminalBlock>cycleCargo=new List<IMyTerminalBlock>();
-void CycleArm(){if(CycleResumeMining){cycleStage=1;cycleChargeHold=false;}}
+bool CycleWaiting(){return cycleStage==1&&!minerActive&&!dockActive&&!dockPending;}
+void CycleArm(){if(CycleResumeMining){cycleStage=1;cycleChargeHold=false;cycleReport="";}}
 bool CycleCommand(string command)
 {
 if(command=="unload off"){autoUnload=false;Save();}
@@ -1317,10 +1320,12 @@ GridTerminalSystem.GetBlocksOfType(cycleLinks,c=>MinerOwn(c)&&c.Status==MyShipCo
 bool joined=cycleLinks.Count>0;
 if(!joined)cycleChargeHold=false;
 GridTerminalSystem.GetBlocksOfType(cycleBats,b=>MinerOwn(b));
-double energy=0,capacity=0;bool full=cycleBats.Count>0,changed=false;
+double energy=0,capacity=0,low=1,input=0;int off=0;bool full=cycleBats.Count>0,changed=false;
 foreach(var b in cycleBats)
 {
 energy+=b.CurrentStoredPower;capacity+=b.MaxStoredPower;
+low=Math.Min(low,b.MaxStoredPower>0?b.CurrentStoredPower/b.MaxStoredPower:0);input+=b.CurrentInput;
+if(!b.IsWorking)off++;
 if(!b.IsWorking||b.MaxStoredPower<=0||b.CurrentStoredPower<b.MaxStoredPower*.999)full=false;
 if(joined&&!cycleChargeHold&&cycleStage<2&&cyclePower.Add(b.EntityId))changed=true;
 }
@@ -1338,10 +1343,13 @@ if(cycleLinks.Count!=1||link.EntityId!=dockOwnId||other==null||other.EntityId!=d
 {MinerStop("CYKL: INNY DOK / STOP");return;}
 GridTerminalSystem.GetBlocksOfType(cycleCargo,b=>MinerOwn(b)&&(b is IMyCargoContainer||b is IMyShipDrill||b is IMyShipConnector));
 CycleDrain();
-bool empty=true;
-foreach(var b in cycleCargo)for(int i=0;i<b.InventoryCount;i++)if(b.GetInventory(i).ItemCount>0)empty=false;
-minerMessage=!autoUnload?"WLACZ unload on":!empty?"ROZLADUNEK / LADUJE":!full?"LADOWNIA PUSTA / LADUJE":"PELNE BATERIE / START";
-if(!autoUnload||!empty||!full)return;
+int stacks=0;double liters=0;
+foreach(var b in cycleCargo)for(int i=0;i<b.InventoryCount;i++)
+{var v=b.GetInventory(i);stacks+=v.ItemCount;liters+=(double)v.CurrentVolume*1000;}
+cycleReport=string.Format(System.Globalization.CultureInfo.InvariantCulture,"bat={0:0.0} low={1:0.0} inMW={2:0.0000} off={3} cargoL={4:0.00} stacks={5}",cycleLevel*100,low*100,input,off,liters,stacks);
+minerMessage=!autoUnload?"WLACZ unload on":stacks>0?"KARGO "+liters.ToString("0.0")+" L\n"+unloadStatus:!full?
+off>0?"BATERIA NIE DZIALA: "+off:cycleBats.Count==0?"BRAK BATERII":input<=0?"PUSTY / BRAK LADOWANIA":"LADUJE / MIN. "+(low*100).ToString("0.0")+"%":"PELNE BATERIE / START";
+if(!autoUnload||stacks>0||!full)return;
 if(!DockDepartureReady(link))return;
 CycleAutoPower();Save();
 string error=MinerScan();
@@ -1349,8 +1357,6 @@ if(error.Length==0)error=MinerCheckHardware(false,true);
 if(error.Length==0)error=MinerResourceLimit();
 if(error.Length>0){minerMessage="CYKL: "+error;return;}
 if(!MinerOwn(link)||link.Status!=MyShipConnectorStatus.Connected||link.OtherConnector==null||link.OtherConnector.EntityId!=dockPortId)return;
-cycleExit=DockGoal(DockPose())+DockPose().Forward*DockStand(DockPose());
-cycleHeading=minerSeat.WorldMatrix.Forward;cycleUp=minerSeat.WorldMatrix.Up;
 minerGridId=Me.CubeGrid.EntityId;minerGridMin=Me.CubeGrid.Min;minerGridMax=Me.CubeGrid.Max;
 MinerCapturePilot();minerOwned=true;minerWarmup=0;
 cycleConnector=link.EntityId;cycleStage=2;cycleAge=0;Save();
@@ -1395,8 +1401,8 @@ if(cycleStage==2)
 if(!DockDepartureFly(position))return;
 dockOwn.Enabled=true;cycleConnector=0;cycleStage=3;DockRelease();Save();return;
 }
-Vector3D goal=cycleStage==2?cycleExit:cycleStage==3?entry-minerMission.Forward*(minerLength+5):entry;
-Vector3D forward=cycleStage==2?cycleHeading:minerMission.Forward,up=cycleStage==2?cycleUp:minerMission.Up;
+Vector3D goal=cycleStage==3?entry-minerMission.Forward*(minerLength+5):entry;
+Vector3D forward=minerMission.Forward,up=minerMission.Up;
 Vector3D target=goal;
 if(cycleStage==3)
 {bool inside;target=DockMath.Waypoint(position,goal,dockCenter,dockRadius+minerLength+3,out inside);}
@@ -1406,7 +1412,7 @@ bool arrived=NavMove(target,forward,up,DockMaxSpeed,navRock);
 if(arrived&&target==goal){cycleStage=4;NavResetProbes();}return;
 }
 cycleDistance=Vector3D.Distance(position,goal);
-double cap=cycleStage==2?5:target==goal?DockMaxSpeed:DockTransitSpeed;
+double cap=target==goal?DockMaxSpeed:DockTransitSpeed;
 flightTarget=target;
 Vector3D delta=target-position;
 Vector3D desired=delta.Length()>.01?Vector3D.Normalize(delta)*Math.Min(cap,DockMath.CruiseSpeed(delta.Length(),minerAcceleration)):Vector3D.Zero;
@@ -1420,12 +1426,6 @@ MinerSetDrills(cycleStage==4);
 MinerDrive(desired,forward,up,Vector3D.Zero,Vector3D.Zero);
 minerMessage="LOT "+minerSeat.GetShipSpeed().ToString("0.0")+" m/s\nOTWOR "+(minerMission.Hole+1)+"/"+minerMission.Count;
 if(cycleDistance>.25||minerSeat.GetShipSpeed()>.15||angle>.03)return;
-if(cycleStage==2)
-{
-var c=GridTerminalSystem.GetBlockWithId(cycleConnector)as IMyShipConnector;
-if(MinerOwn(c))c.Enabled=true;
-cycleConnector=0;Save();
-}
 if(cycleStage<4){cycleStage++;return;}
 cycleStage=0;minerMission.SetRock(minerMission.RockDistance);minerMission.ContinueAfterBack=true;
 minerActive=true;minerWarmup=0;minerResourceAge=minerRayAge=1;minerRayWait=0;
@@ -1440,7 +1440,7 @@ string title=cycleStage==1?"SERWIS / DOK":cycleStage==2?"ODLACZAM":cycleStage==3
 Label(frame,title,222,h*.12f,396,h*.13f,cyan,TextAlignment.CENTER);
 DrawRadioIcon(frame);
 Label(frame,cycleStage==1?(cycleLevel*100).ToString("0.0")+"%":cycleDistance.ToString("0.0")+" m",256,h*.32f,476,h*.17f,white,TextAlignment.CENTER);
-Label(frame,cycleStage==1?"BATERIE / DO PELNA":"DO CELU",256,h*.49f,476,h*.08f,white,TextAlignment.CENTER);
+Label(frame,cycleStage==1?"BATERIE / OTWOR "+(minerMission.Hole+1)+"/"+minerMission.Count:"DO CELU",256,h*.49f,476,h*.08f,white,TextAlignment.CENTER);
 DrawMinerNotice(frame,minerMessage,white);
 Label(frame,"stop = ANULUJ CYKL",256,h*.93f,476,h*.08f,amber,TextAlignment.CENTER);
 }

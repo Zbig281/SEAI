@@ -108,7 +108,7 @@ Rodzaj rudy jest zapamiętywany na podstawie urobku. Kamera wykrywa asteroidę i
 
 ### Ustawienia kopania
 
-Parametry znajdują się na samej górze kodu. Wartości w wersji **3.5.7**, zachowane z ostatniego skryptu użytkownika:
+Parametry znajdują się na samej górze kodu. Wartości w wersji **3.5.8**, zachowane z ostatniego skryptu użytkownika:
 
 | Parametr | Wartość | Znaczenie |
 |---|---:|---|
@@ -134,11 +134,15 @@ Na radarze **A** oznacza asteroidę, **M** matkę, a pionowe kreski pokazują wy
 
 Gdy dronka utknie albo wybierze nieprawidłowy ruch, użyj **`stop`**, następnie **`log`**. Otwórz **Dane własne / Custom Data jej bloku programowalnego** i skopiuj sekcję **`[SEAI FLIGHT LOG]`**. Log zawiera ostatnie 96 wpisów: fazę, cel, pozycję, ruch, masę oraz odczyty czujnika i kamer. Zatrzymanie automatu eksportuje go również automatycznie.
 
+**3.5.8 — oczekiwanie po rozładunku:** podczas przerwy na serwis log w Custom Data odświeża się co około 10 s, również przy wyłączonym sterowaniu lotem. Zapisuje poziom baterii, najmniej naładowaną baterię (`low`), moc ładowania (`inMW`), liczbę niepracujących baterii (`off`) oraz pozostałe litry i stosy ładunku (`cargoL`, `stacks`). LCD pokazuje otwór do wznowienia oraz przyczynę oczekiwania: rozładunek, ładowanie, niesprawną baterię lub zgodę matki. W takim oczekiwaniu wystarczy skopiować aktualny log bez `stop` — to polecenie anuluje automatyczny odlot.
+
+Warunki odlotu pozostają: puste kontenery, wiertła i konektor, każda bateria sprawna i naładowana do co najmniej 99,9%, zgoda matki i sprawny sprzęt. `M=Done` razem z `C=1` oznacza zakończone wycofanie i zaplanowany powrót do kopania, nie zakończenie całej serii. Poprzedni log urywał się przy podłączeniu; sam taki zapis nie ustala przyczyny późniejszego oczekiwania. Wersja 3.5.8 poprawia widoczność i rejestrację serwisu, nie zmienia tych warunków.
+
 Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w jego **Storage**. Kompilacja nie uruchamia lotu i nie zachowuje aktywnej serii kopania — nową serię rozpocznij przez `start` lub `kop`.
 
 **Stan 3.5.7:** samo `kop` uruchamia sterownik kopania z aktualnej pozycji i orientacji. Wcześniej nietrafiony promień przed dziobem przełączał tę komendę na autonomiczne szukanie. Teraz kamera wykonuje lokalny pomiar przed wiertłami; puste trafienie nie zmienia zadania ani kierunku. `start` nadal uruchamia pełną wyprawę, a `kop uran` / `start uran` lot do zapisanego złoża. Przed `kop` zatrzymaj statek; po `stop` bieżącą serię wznawia `kontynuuj`. Zakończenie serii nadal zleca powrót do matki. Zachowano mapę, port, ustawienia kamer, anten i obsługę nowej matki z 3.5.5/3.5.6, w tym „RADIO OK / BRAK PRZYDZIALU” po NoPort.
 
-Kompilacja Source/Script Minerka przeszła offline. **216 kontroli kopania** oraz **292 kontrole radia, nawigacji, serwisu i logów** z matką SEAI 1.2 przeszły, w tym ręczne `kop` przy pustym promieniu, pozycja początku, stop/wznowienie, pełna seria 9 × 30 m i przydział wolnego portu. Router komend, sterownik kopania i protokół są wyodrębnione z rzeczywistego kodu, lecz bloki i fizyka są atrapami; wymagane jest potwierdzenie w grze. Pełny Script.cs mieści się w limicie PB także przy CRLF.
+Kompilacja Source/Script Minerka przeszła offline. **216 kontroli kopania** oraz **307 kontroli radia, nawigacji, serwisu i logów** z matką SEAI 1.2 przeszły. Pełny porządek wywołań lotu z Main sprawdzono od startu w doku, przez dwa powroty z pełnym cargo i wznowienia tej samej trasy, do ukończenia 9 × 30 m i końcowego dokowania. Ten podstawowy cykl przechodził także przed 3.5.8; test nie odtworzył zgłoszonego utknięcia po rozładunku. Dodatkowe kontrole obejmują nowy zapis serwisu, brak ładowania, niesprawną baterię, obce gridy, oczekiwanie na zgodę oraz STOP. Bloki, zasoby i fizyka są atrapami; wymagane jest potwierdzenie w grze. Pełny Script.cs mieści się w limicie PB także przy CRLF.
 
 ## Źródła i licencje
 
