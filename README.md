@@ -47,11 +47,11 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 
 ## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
 
-**Poprawka 1.8.4 / stacja 1.3.1:** po 10 sekundach braku postępu w zasłoniętym dolocie dron zgłasza dokładny blok, komórkę i stronę podejścia. Stacja odrzuca tę stronę i próbuje innej, zamiast kierować go stale pod tę samą ścianę. Opóźnione i powtórzone zgłoszenia nie odrzucają nowego podejścia. Przed wysłaniem zlecenia ponownie sprawdza drogę względem faktycznie zbudowanych komórek. Odrzucenie strony nie oznacza ukończenia bloku.
+**Spawarka 1.8.5 — bez omijania budowy (na polecenie użytkownika).** Usunięto planowanie objazdów, punkty narożne, ustawianie kamer dla trasy oraz wyjazd przed obrotem. Nie ma oczekiwania na skan podczas dolotu ani zastępczego omijania kuli projektu. Dron leci do punktu podejścia, ustawia kierunek pracy i przechodzi do spawania; powrót do matki nie używa objazdu budowy. Sam dolot nie sprawdza, czy odcinek przecina konstrukcję.
 
-Przy widocznym bezpośrednim korytarzu dolot jest jednym odcinkiem z ciągłym skanowaniem i hamowaniem według masy/ciągu, zamiast hamowania co 6 m. Krótkie kroki pozostają przy szukaniu lokalnego objazdu. Sprawdzany jest kąt całego przekroju próbek kamery; promienie poza kątem wywołują ustawienie kamery, a nie nieskończone oczekiwanie na jej ładowanie. Przy znanej pobliskiej budowie duży obrót wymaga miejsca na kadłub; jeśli go brak, najpierw wybiera zaobserwowany prosty wylot bez zmiany orientacji. Obrys trasy jest aktualizowany po obrocie. Nie jest to pełna rekonstrukcja otoczenia ani dowód braku kolizji w grze.
+Zachowano hamowanie według masy/ciągu, proste wycofanie wspólnie ograniczone do 30 m, odklinowanie po 10 s braku postępu, kamery/sensor w wycofaniu i odklinowaniu, sterowanie dokiem oraz ładunkiem. Stacja 1.3.1 nadal dobiera dostępne strony bloków. Stacja, matka, CONFIG i blueprint bez zmian.
 
-Zestaw przeszedł kompilację C#5 i testy offline. Model 16,3 t pokonał widoczny odcinek 180 m w 32,2 s (szczyt 11,3 m/s); to wynik uproszczonej symulacji sterowania, nie pomiar z serwera. Zachowano CONFIG, załadunek, blueprint i postęp.
+Kompilacja C#5 Source/Script i testy offline przeszły. Test dolotu obraca i przesuwa model na podstawie poleceń sterownika, sprawdza przejście do `In`, hamowanie oraz `stop`; nie jest testem kolizji ani fizyki serwera. Testy usuniętego objazdu zastąpiono testami lotu bezpośredniego.
 
 **Poprawka 1.8.3:** usunięto pętlę `POWROT / CZEKAM NA SKAN / w kierunku=0`. Po bocznej korekcie trasy lub przesunięciu punktu dron hamuje i ustawia działającą kamerę na aktualny kierunek ruchu. Podczas obrotu utrzymuje wybrane ustawienie, a po skanie kontynuuje do tego samego punktu. Obsługuje także kamerę zamontowaną poprzecznie do konektora. Nie zmienia zoomu, zasięgu kamer, konfiguracji ani projektu. Nowa regresja odtwarza błąd na 1.8.2; 16 modeli ze sztywno zamontowanymi kamerami i obrotem wynikającym z poleceń żyroskopów przechodzi na 1.8.3. Pełne testy offline: 118411 asercji i kompilacja C#5 Source/Script PASS. Nie jest to potwierdzenie fizyki serwera.
 
@@ -59,11 +59,11 @@ Zestaw przeszedł kompilację C#5 i testy offline. Model 16,3 t pokonał widoczn
 
 **Poprawka 1.8.1:** usunięto pętlę `OMIJAM BUDOWE / 1/3 / 0.03 m`. Dron kończy przekroczenie płaszczyzny narożnika, hamuje przed zmianą odcinka i monitoruje także zastój przy bardzo małym zadanym ruchu. Nie trzeba resetować projektu; stacja 1.3 bez zmian. Test odtworzył brak reakcji starej wersji po 10 sekundach; 18 przebiegów Build/Home sprawdzono z wartościami faktycznie zapisanymi do atrap silników, a cała regresja dała 118018 asercji. To test offline, nie potwierdzenie fizyki serwera.
 
-Aktualny zestaw: **spawarka 1.8.4 + stacja projektora 1.3.1**. Zaktualizuj oba PB: nowy komunikat o odrzuceniu konkretnej strony wymaga nowej stacji.
+Aktualny zestaw: **spawarka 1.8.5 + stacja projektora 1.3.1**. Przy aktualizacji z 1.8.4 podmień tylko PB spawarki; stacja 1.3.1 pozostaje.
 
 1. Na spawarce uruchom `stop`.
 2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3.1](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.4](Spawarka_PB/Script.cs).
+3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.5](Spawarka_PB/Script.cs).
 4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, także poza portem. Nie używaj `reset` i nie przesuwaj istniejącej projekcji.
 
 Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, zgodny z `DroneChannel` matki. `.cargo` i `.cargo.reply` wymagają obu nowych wersji. Jedna aktywna spawarka na projekcję.
