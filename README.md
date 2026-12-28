@@ -10,7 +10,7 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8: pełna partia komponentów, dobór zadań do cargo, poprawiony lot i odklinowanie. |
+| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 1.8.1: pełna partia komponentów, dobór zadań do cargo, poprawiony lot i odklinowanie. |
 | [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 1.3: przejście jednej komórki, zadania do materiałów drona, warstwy i wbudowany MAS 2319 bloków. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
@@ -31,7 +31,7 @@ W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy
 
 Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](Spawarka_PB/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
 
-**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **1.8** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
+**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **1.8.1** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
 
 Wersja **1.2** bazuje na nowym kodzie Pabla z 28.12.2026 i przywraca dodatek LCD. Argument **`dock`** prosi o wolny, działający konektor. Zajęty poprzedni port jest zastępowany innym; przy braku dostępnych portów dron czeka i ponawia zgłoszenia. Zachowano nową tabelę Pabla: maksymalnie 12 klientów, rezerwacje spawarek i kolejkę zgód na manewr. Faktycznie podłączony statek nadal zajmuje swój port. Pierwsze ręczne podłączenie pozwala wskazać konkretną matkę, gdy w zasięgu jest ich kilka.
 
@@ -45,11 +45,13 @@ Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednocze
 
 ## Drukowanie MAS_MobileBase v_1_0 — jedna spawarka
 
-Aktualny zestaw: **spawarka 1.8 + stacja projektora 1.3**. Podmień oba PB; matka pozostaje bez zmian.
+**Poprawka 1.8.1:** usunięto pętlę `OMIJAM BUDOWE / 1/3 / 0.03 m`. Dron kończy przekroczenie płaszczyzny narożnika, hamuje przed zmianą odcinka i monitoruje także zastój przy bardzo małym zadanym ruchu. Nie trzeba resetować projektu; stacja 1.3 bez zmian. Test odtworzył brak reakcji starej wersji po 10 sekundach; 18 przebiegów Build/Home sprawdzono z wartościami faktycznie zapisanymi do atrap silników, a cała regresja dała 118018 asercji. To test offline, nie potwierdzenie fizyki serwera.
+
+Aktualny zestaw: **spawarka 1.8.1 + stacja projektora 1.3**. Jeśli stacja ma już wersję 1.3, podmień tylko PB spawarki. Przy starszym zestawie zaktualizuj oba PB; matka pozostaje bez zmian.
 
 1. Na spawarce uruchom `stop`.
 2. Do **Edit PB STACJI PRZY PROJEKTORZE** wklej cały [kod stacji 1.3](Projektor_Build_PB/Script.cs). Lista MAS, 2319 bloków, jest w kodzie; Custom Data zostaw bez zmian.
-3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8](Spawarka_PB/Script.cs).
+3. Do **Edit PB SPAWARKI** wklej cały [kod spawarki 1.8.1](Spawarka_PB/Script.cs).
 4. Gdy stacja pokaże `LISTA OK`, na spawarce uruchom `kontynuuj` albo `start`, także poza portem. Nie używaj `reset` i nie przesuwaj istniejącej projekcji.
 
 Kanał budowy obu PB: `SpeedyWelder`. Kanał dokowania spawarki: `PaoloWelder`, zgodny z `DroneChannel` matki. `.cargo` i `.cargo.reply` wymagają obu nowych wersji. Jedna aktywna spawarka na projekcję.

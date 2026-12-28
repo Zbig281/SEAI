@@ -1,4 +1,4 @@
-// SEAI SPAWARKA 1.8 / budowa jednego statku
+// SEAI SPAWARKA 1.8.1 / budowa jednego statku
 // WYCOFANIE MAX 30 m lacznie: po czesci i przy zmianie strony; kamery/sensor sprawdzaja dalszy objazd.
 // Argumenty: start / kontynuuj = buduj lub wznow z miejsca; dock = wroc; stop = przerwij; wylot = odlec obok; reset = wyzeruj zgloszenia budowy; odblokuj = wydostan sie i wznow poprzednie zadanie; po stop/rekompilacji zostan w miejscu.
 // Kompilacja nie uruchamia lotu. Start dziala tez poza dokiem; odblokuj uzywa kamer i sensora.
@@ -301,7 +301,7 @@ _T.Z;if(_z>=0||_u==Ph.Exit)s+=" | do celu "+F(_ch)+" w bok "+F(_ci)+" m (osie st
 +Deg(_A,_B);s+=" | sygnal stacji "+(_a-_F).ToString("0")+" s temu";}if(Flying)s+=" | v "+F(_m.Length())+" chce "+F(_aU.Length())+" m/s ciag "+(push*100).ToString("0")
 +"% masa "+(_V/1000).ToString("0.0")+" t acc "+F(_W)+" silniki "+_ar+"/"+_ap+" gyro "+_af;return s;}static string F(double x){return x.ToString("0.00");
 }static string Deg(Vector3D a,Vector3D b){return(Math.Acos(MathHelper.Clamp(Vector3D.Dot(a,b),-1,1))*180/Math.PI).ToString("0.0");}void Tell(){string name=recoveryActive?"ODKLINOWANIE":_b==St.Build&&_u==Ph.Exit?"WYLOT Z BUDOWY":_i&&
-_b==St.Build?"NAPRAWIA":Names[(int)_b];var sb=new StringBuilder("WELDER DRONE 1.8\n");sb.Append(name);if(_c.Length>0)sb.Append(" (").Append(_c).Append(')');sb.Append("\nBateria ").Append((_D
+_b==St.Build?"NAPRAWIA":Names[(int)_b];var sb=new StringBuilder("WELDER DRONE 1.8.1\n");sb.Append(name);if(_c.Length>0)sb.Append(" (").Append(_c).Append(')');sb.Append("\nBateria ").Append((_D
 *100).ToString("0")).Append("%  masa ").Append((_V/1000).ToString("0.0")).Append(" t");if(_Q)sb.Append("\nDo portu ").Append(Vector3D.Distance(_k,_l.Translation).ToString("0")).Append(" m");
 sb.Append(!Fresh?"\nBRAK SYGNALU PORTU: "+(_a-_a5<15?_by:(_b==St.Idle&&_M!=0&&!Attached?"moja baza milczy. Jesli to inna baza niz ostatnio albo ma nowy PB, daj mi dock. "
 :"")+"Nic nie odbieram na "+DockChannel+". Sprawdz linie Port drona na panelu PB bazy, "+(Attached?"":"antene bazy, ")+"wlasciciela obu PB"):!Open?"\nPORT ZAJETY ALBO BEZ PRADU"
@@ -514,7 +514,7 @@ Release(true);
 if (Ok(_f)) _f.DampenersOverride = false;
 Aim(recoveryForward, recoveryUp);
 _c = "ODKLINOWANIE / HAMUJE";
-Log("ODKLINOWANIE 1.8: KAMERY " + sightCameras.Count + " / SENSORY " + sightSensors.Count + "; ruch 1/2 m/s | " + Where());
+Log("ODKLINOWANIE 1.8.1: KAMERY " + sightCameras.Count + " / SENSORY " + sightSensors.Count + "; ruch 1/2 m/s | " + Where());
 RecoveryDrive(Vector3D.Zero);
 WriteLog();
 }
@@ -1093,17 +1093,31 @@ _c = ""; return false;
 Vector3D error = returnPath[returnIndex] - _k; double distance = error.Length();
 bool cornerClear = returnInsideLeg || returnIndex + 1 >= returnPath.Count ||
 ReturnSegmentClear(ReturnLocal(_k), ReturnLocal(returnPath[returnIndex + 1]));
-if (distance < 0.3 && (_m-frameVelocity).Length() < 0.15 && cornerClear)
+if (distance < 0.3 && cornerClear)
 {
-returnIndex++; ReturnAimLeg(); ReturnDrive(Vector3D.Zero); return true;
+ReturnDrive(frameVelocity);
+if ((_m-frameVelocity).Length() < 0.15) { returnIndex++; ReturnAimLeg(); }
+return true;
 }
-Vector3D direction = distance > 0.01 ? error / distance : returnForward;
+bool finishCorner = !cornerClear && distance < 0.3;
+if (finishCorner)
+{
+Vector3D p = ReturnLocal(returnPath[returnIndex]);
+for (int k = 0; k < 3; k++)
+{
+double v = p.GetDim(k);
+if (Math.Abs(v-returnMin.GetDim(k)) < 1e-5) p.SetDim(k,v-0.1);
+else if (Math.Abs(v-returnMax.GetDim(k)) < 1e-5) p.SetDim(k,v+0.1);
+}
+error = ReturnWorld(p)-_k; distance = error.Length();
+}
+Vector3D direction = distance > 1e-8 ? error / distance : returnForward;
 Aim(returnForward, returnUp);
 if (Vector3D.Dot(_g, returnForward) < 0.995 || Vector3D.Dot(_A, returnUp) < 0.995)
 { _c = "POWROT / USTAWIAM KAMERE"; _o = true; ReturnDrive(Vector3D.Zero); return true; }
 double brake = Math.Max(0.01, _W * 0.35);
 double speed = Math.Sqrt(brake * brake + 2 * brake * distance) - brake;
-if (!cornerClear && distance < 0.3) speed = Math.Max(speed, 0.03);
+if (finishCorner) navObstacleHold = true;
 double observedSpeed = Math.Max(speed, (_m-frameVelocity).Length());
 double scan = Math.Max(Math.Min(5, distance), observedSpeed * observedSpeed / (2 * brake) + observedSpeed);
 if (_a - returnScanAt > 0.4 || Vector3D.Distance(_k, returnScanPosition) > 0.4 || Vector3D.Dot(direction, returnScanDirection) < 0.99)
@@ -1118,7 +1132,7 @@ return true;
 }
 returnScanAt = _a; returnScanPosition = _k; returnScanDirection = direction;
 }
-_c = "OMIJAM BUDOWE / " + (returnIndex + 1) + "/" + returnPath.Count + " / " + F(distance) + " m";
+_c = (finishCorner ? "KONCZE NAROZNIK / " : "OMIJAM BUDOWE / ") + (returnIndex + 1) + "/" + returnPath.Count + " / " + F(distance) + " m";
 ReturnDrive(direction * speed + frameVelocity);
 return true;
 }
