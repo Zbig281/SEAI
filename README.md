@@ -1,6 +1,6 @@
 # SEAI — Space Engineers
 
-> **Aktualny zestaw: spawarka 2.0 + projektor 2.1, na bazie Pabla.** Kolejka warstw: wnętrze/conveyory przed pancerzem, z zachowaniem mocowań i dojścia. Z pary 2.0 aktualizuj tylko PB projektora. Sprawdzone offline.
+> **Aktualny zestaw: spawarka 2.0 + projektor 2.1.1, na bazie Pabla.** Kolejka warstw: wnętrze/conveyory przed pancerzem, z zachowaniem mocowań i dojścia. Niedostępne bloki trafiają do zaległych, bez zatrzymywania dostępnej części kolejki. Komenda `gps` wskazuje cele i przeszkody. Aktualizuj tylko PB projektora. Sprawdzone offline.
 
 Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
 
@@ -13,7 +13,7 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
 | [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 2.0 na bazie Pabla, współpraca z nową stacją i dokowanie do matki. |
-| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 2.1: warstwy od środka, conveyory przed pancerzem, ochrona dojścia, pełny MAS 2319 bloków. |
+| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 2.1.1: warstwy od środka, conveyory przed pancerzem, zaległe zadania i GPS przeszkód, pełny MAS 2319 bloków. |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -45,7 +45,7 @@ Komendy spawarki 2.0: `start`, `kontynuuj`, `dock`, `stop`, `wylot`, `reset`. Sz
 
 Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednoczesnych próśb, zajętych portów, wygaśnięcia rezerwacji, kopii blueprintu oraz odbioru osobnych odpowiedzi. Dokowanie fizyczne na serwerze wymaga sprawdzenia w grze.
 
-## Drukowanie MAS — spawarka 2.0 i projektor 2.1
+## Drukowanie MAS — spawarka 2.0 i projektor 2.1.1
 
 Nowa para oparta na kodzie Pabla ([pa0l0s/SpaceEngineersScripts](https://github.com/pa0l0s/SpaceEngineersScripts/tree/5356059feae4bdd23710d235b963ca26e01b0fd6), MIT). Wcześniejsze moduły lotu SEAI 1.8.x nie są częścią tej wersji.
 
@@ -62,7 +62,11 @@ Lista MAS_MobileBase v_1_0 (2319 bloków) jest wbudowana. Nie wklejaj jej ponown
 
 **Lot:** sterowanie, oblot stacji/matki, precyzyjne podejście, wycofanie i dokowanie pochodzą z bazy Pabla. Wycofanie kończy się za granicą zbudowanych bloków w danym kierunku; nie ma dawnej osobnej trasy SEAI ograniczonej do 10 m. Nie ma też starego oczekiwania na 9/9 promieni ani losowych prób odklinowania. Brak ruchu podczas samego wycofania kończy się postojem z komunikatem.
 
-**Aktualizacja z pary 2.0:** zatrzymaj spawarkę (`stop`), podmień tylko **PB STACJI PRZY PROJEKTORZE** na `Projektor_Build_PB/Script.cs` 2.1, poczekaj na `LISTA OK`, następnie daj spawarce `kontynuuj`. Kod spawarki 2.0 jest zgodny i pozostaje bez zmian. Nie wykonuj `reset`; ustawienie projekcji i zapisane zgłoszenia ukończenia pozostają zachowane.
+**Aktualizacja z pary 2.0 lub projektora 2.1:** zatrzymaj spawarkę (`stop`), podmień tylko **PB STACJI PRZY PROJEKTORZE** na `Projektor_Build_PB/Script.cs` 2.1.1, poczekaj na `LISTA OK`, następnie daj spawarce `kontynuuj`. Kod spawarki 2.0 jest zgodny i pozostaje bez zmian. Nie wykonuj `reset`; ustawienie projekcji i zapisane zgłoszenia ukończenia pozostają zachowane.
+
+**Zaległe zadania 2.1.1:** po wyczerpaniu podejść albo potrzebnych podpór blok pozostaje niedokończony, z numerem, warstwą i komórką na panelu. Kolejka sprawdza następne zadania w porządku warstw, nadal chroniąc ostatnie dojście do wnętrza. Nie dobiera celu do posiadanych materiałów. Zmiana zaobserwowanej geometrii uruchamia ponowną próbę; przy braku dostępnych zadań ponawia co 15 sekund. Sam upływ czasu nie cofa trwającego przeglądu kolejki. Zaległe bloki nie są oznaczane jako ukończone. Już zlecony blok pozostaje przypisany na czas lotu i uzupełniania.
+
+**GPS miejsc do odsłonięcia:** uruchom `gps` w PB **projektora**, otwórz jego **Custom Data** i skopiuj wybraną linię `GPS:...`. W **K → GPS → Nowy ze schowka** dodaj ją do swojej listy i zaznacz **Pokaż na HUD**. `SEAI B... CEL` wskazuje środek niedostępnego bloku. `SEAI B... PRZESZKODA` wskazuje rzeczywiście zajętą komórkę na najbliższym sprawdzonym podejściu, jeśli taka została zmierzona. To nie jest komplet wszystkich przeszkód ani polecenie rozebrania celu. Eksport obejmuje pierwszych 8 zaległych zadań; ponowne `gps` zastępuje poprzednią sekcję, zachowując pozostałe Custom Data. Po przesunięciu/obrocie konstrukcji wyeksportuj aktualne pozycje i zastąp stare znaczniki. Samo PB nie dopisuje GPS do HUD i nie wysyła tych znaczników na czat ani przez IGC. Dostęp do Custom Data podlega uprawnieniom PB; frakcji udostępnij je ręcznie. Protokół pracy stacja–spawarka pozostaje bez zmian.
 
 **Kolejka 2.1 — warstwa po warstwie:** najdłuższa oś projektu, od końca bliższego mocowaniu. W każdej warstwie najpierw conveyory i urządzenia, od środka przekroju ku bokom, potem pancerz. Przypadkowo rozpoczęty pancerz nie ma już globalnego pierwszeństwa. Blok wielokomórkowy należy do pierwszej zajmowanej warstwy i pozostaje jednym zadaniem. W tym trybie warstwowym dawna kolejność `O` z listy nie steruje wyborem.
 
