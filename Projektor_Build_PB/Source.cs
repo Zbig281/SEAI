@@ -1,4 +1,4 @@
-// SEAI 2.2 / Projektor_Build_PB / baza: pa0l0s, MIT
+// SEAI 2.2.1 / Projektor_Build_PB / baza: pa0l0s, MIT
 // PB STACJI PRZY PROJEKTORZE: GPS automatycznie w Custom Data | gps = odswiez | reset = odrzucone podejscia
 // ------- CONFIG -------
 
@@ -11,284 +11,302 @@
 const int ListRowsPerRun = 32;
 const int CorridorCellsPerRun = 240; // praca rozlozona na ticki PB
 static readonly bool CockpitDisplays = true; // tylko LCD, bez sterowania kokpitem
+static readonly bool AutoCockpitLayout = true; // Flight Seat: materialy ekran 5, maly status ekran 3
 const string CockpitTag = "[SEAI] BUDOWA"; // nazwa kokpitu stanowiska; jeden kokpit wykrywa sam
 const int ScreenBuild=0, ScreenDrone=1, ScreenGps=2, ScreenParts=3, ScreenPower=4; // -1 = ekran wylaczony
 // ----------------------
-class _bh{public string Type,Sub;public int[]Part,Count;public int Critical;}class _u{public _bh K;public Vector3I P,Lo,Hi;public Vector3I Pos,Min,Max;public
+class _bo{public string Type,Sub;public int[]Part,Count;public int Critical;}class _x{public _bo K;public Vector3I P,Lo,Hi;public Vector3I Pos,Min,Max;public
 int[]Near;public _c S;public Vector3I Look,Front;public Vector3I Head,Up;public bool Start;public int Turn=-1;public Vector3I PlanCell,PlanDir;public Vector3I Cell,
-Dir;}enum _c{Missing,There,Unfinished,Done,Wrong}List<_u>_a=new List<_u>();List<_bh>_bS=new List<_bh>();string[]_aw=new string[0];string _Y
-="",_cN="";bool _bT;int _bU;Dictionary<Vector3I,int>_aM=new Dictionary<Vector3I,int>();List<IMyProjector>_bV=new List<IMyProjector>();IMyProjector
-_r;IMyCubeGrid _f;Vector3I _z,_B;Vector3I _bW,_aN,_bX;string _C="";int _o,_bi;int _l=-1,_cO;int _aO,_aP,_bY,
-_bZ,_R;bool _v;bool _O,_bj;List<int>_w=new List<int>();List<int>_am=new List<int>();int _S;int _p=-1,_b0,_ax,_cP;Vector3I
-_cQ,_cR;string _b1="",_bk="";static Vector3I[]_n={new Vector3I(1,0,0),new Vector3I(-1,0,0),new Vector3I(0,1,0),new Vector3I(0,-1,0),new
-Vector3I(0,0,1),new Vector3I(0,0,-1)};static string[]_cS={"Right","Left","Up","Down","Backward","Forward"};IMyBroadcastListener _b2;double _e,_ay=-99,_b3
-=-99,_b4=-99;int _d=-1,_b5=-1;int _an;long _G;double _b6,_cT=-99;const double _dO=60;Vector3I _bl,_az;string _cU="";HashSet<int>
-_P=new HashSet<int>();HashSet<int>_ao=new HashSet<int>();Dictionary<string,int>_bm=new Dictionary<string,int>();public Program(){Runtime.UpdateFrequency=UpdateFrequency.Update10;
-_b2=IGC.RegisterBroadcastListener(Channel+".weld");_b7=IGC.RegisterBroadcastListener(Channel+".pose2");_bn=(UseEmbeddedBlueprint?_dP:_dQ(Me.CustomData)).Split('\n');
-GridTerminalSystem.GetBlocksOfType(_bV,b=>b.CubeGrid==Me.CubeGrid);}void _cV(string s,HashSet<int>to,int _dR){var f=s.Split(',');int k;for(int i=0;i<f.Length;
-i++)if(int.TryParse(f[i],out k)&&k>=0&&k<_a.Count*_dR)to.Add(k);}public void Save(){if(_aA)return;Storage="SEAI2|"+_Y+_a.Count+"|"+string.Join(",",
-_P)+"|"+string.Join(",",_ao)+"|"+_an+"|"+_G+"|"+_T;}public void Main(string _bo,UpdateType _eJ){_e+=Runtime.TimeSinceLastRun.TotalSeconds;
-if((_bo??"").Trim().Equals("gps",StringComparison.OrdinalIgnoreCase))_bp=true;if(_bo!=null&&_bo.Trim().ToLower()=="reset"){_bq();
-_P.Clear();_ao.Clear();_d=_p=-1;_Z();_aa=-1;_h=_m=-1;_H.Clear();_l=-1;Save();}if(_aA){_dS();
-_b8();Echo("STACJA 2.2 / WCZYTUJE MAS "+_a.Count+"/2319");return;}_dT();_dU();_C=_cN;if(_C.Length==0)_C=_dV();if(_C.Length
-==0){if(_I>=0){_dW();_b8();Echo("STACJA 2.2 / USTAWIAM LISTE "+Math.Max(0,_I)+"/"+_a.Count);return;}if(_l>=0&&_l<_a.Count)
-_dX();else if(_l<0){_l=0;_aO=_aP=_bY=_bZ=0;_cO=_r.RemainingBlocks;}else if(_l==_a.Count){Compare();_l++;}else if(_l
-==_a.Count+1){if(_O||_aP==0)Sort();else _w.Clear();_l=-1;}if(_J>=0)_dY();if(_v&&(_O||_bj))_dZ();_d0();_d1();}else{_l
-=-1;_v=_O=false;_R=0;_p=-1;}if(_e-_cW>=1||_C!=_cX||!string.IsNullOrWhiteSpace(_bo)){_cW=_e;_cX=_C;_d2();}_b8();Echo(_cY);
-if(_aQ.Length>0)Echo(_aQ);Echo("\nCzas "+Runtime.LastRunTimeMs.ToString("0.00")+" ms, instr. "+Runtime.CurrentInstructionCount);Runtime.UpdateFrequency
-=_e-_ay>90&&(_v||_C.Length>0)?UpdateFrequency.Update100:UpdateFrequency.Update10;}double _cW=-99;string _cY="",_cX="";Vector3I _cZ(string s,
-int i){int d=_br?s[i]-'0':Array.IndexOf(_cS,s.Split(' ')[i]);if(d<0||d>5)throw new Exception("orientacja");return _n[d];}Vector3I _bs(string s){var
-a=_c0(s);return new Vector3I(a[0],a[1],a[2]);}int[]_c0(string s){if(s.Length==0)return new int[0];var f=s.Split(',');var a=new int[f.Length];for(int i=0;i<a.Length;
-i++)a[i]=int.Parse(f[i]);return a;}string _dV(){if((Me.CubeGrid.GridSizeEnum==VRage.Game.MyCubeSize.Large)!=_bT)return"lista jest dla "+(_bT?"duzej"
-:"malej")+" siatki, a stacja jest inna";IMyProjector p=null,_aR=null;for(int i=0;i<_bV.Count;i++){var q=_bV[i];if(q.Closed||!q.IsFunctional)continue;_aR=q;
-if(q.IsWorking&&q.IsProjecting&&q.TotalBlocks==_a.Count){p=q;break;}}if(p==null){_r=null;return _aR==null?"BRAK PROJEKTORA na tym gridzie (po dobudowaniu kliknij Recompile)"
-:!_aR.IsWorking?"projektor wylaczony albo bez pradu":!_aR.IsProjecting?"projektor nic nie wyswietla, wczytaj "+_Y:"projektor ma "+_aR.TotalBlocks+" blokow, lista "
-+_a.Count+": to nie ten sam blueprint";}if(p==_r&&p.ProjectionOffset==_bW&&p.ProjectionRotation==_aN&&p.Position==_bX)return"";bool _bt=p!=_r;_r
-=p;_f=p.CubeGrid;_bW=p.ProjectionOffset;_aN=p.ProjectionRotation;_bX=p.Position;_l=-1;_v=_O=false;_R=0;_p=-1;_d3();_b9|=_bt;
-return"";}void _d3(){var q=Quaternion.CreateFromYawPitchRoll(_aN.X*MathHelper.PiOver2,_aN.Y*MathHelper.PiOver2,_aN.Z*MathHelper.PiOver2);_ab=Turn(q,new Vector3I(1,0,0));
-_ac=Turn(q,new Vector3I(0,1,0));_ad=Turn(q,new Vector3I(0,0,1));_aS=_bX-_c1(_bW);_bu=new Vector3I(int.MaxValue);_bv=new Vector3I(int.MinValue);
-_aM.Clear();_I=0;_d=_p=-1;_Z();_aa=_h=-1;_J=-1;_w.Clear();_am.Clear();_bw=0;_ae=-1;_m=-1;
-_bx=false;_H.Clear();_ap=null;_d4();}void _dW(){for(int n=0;n<24&&Budget&&_I<_a.Count;n++,_I++){int i
-=_I;var b=_a[i];b.Pos=_aS+_ab*b.P.X+_ac*b.P.Y+_ad*b.P.Z;Vector3I a=_aS+_ab*b.Lo.X+_ac*b.Lo.Y+_ad*b.Lo.Z,c=_aS
-+_ab*b.Hi.X+_ac*b.Hi.Y+_ad*b.Hi.Z;b.Min=Vector3I.Min(a,c);b.Max=Vector3I.Max(a,c);b.S=_c.Missing;b.Start=false;b.Front=_ab*b.Look.X+_ac*b.Look.Y
-+_ad*b.Look.Z;b.Up=_ab*b.Head.X+_ac*b.Head.Y+_ad*b.Head.Z;b.Cell=_aS+_ab*b.PlanCell.X+_ac*b.PlanCell.Y+_ad*b.PlanCell.Z;b.Dir=
-_ab*b.PlanDir.X+_ac*b.PlanDir.Y+_ad*b.PlanDir.Z;_bu=Vector3I.Min(_bu,b.Min);_bv=Vector3I.Max(_bv,b.Max);Vector3I v;for(v.X=b.Min.X;
-v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++){_aM[v]=i;_d5(v,i);}}if(_I<_a.Count)return;_z
-=_bu;_B=_bv;Vector3I s=_B-_z;_o=s.X>=s.Y&&s.X>=s.Z?0:s.Y>=s.Z?1:2;_bi=int.MinValue;_I=-1;if(_b9){_b9=false;
-_d6();}}Vector3I Turn(Quaternion q,Vector3I v){return _c1(Vector3I.Round(Vector3.Transform((Vector3)v,q)));}Vector3I _c1(Vector3I v){var o=_r.Orientation;
-return-Base6Directions.GetIntVector(o.Left)*v.X+Base6Directions.GetIntVector(o.Up)*v.Y-Base6Directions.GetIntVector(o.Forward)*v.Z;}void _d6(){if(_r.GetProperty("KeepProjection")
-!=null)_r.SetValueBool("KeepProjection",true);var _aT=new List<IMyTerminalBlock>();GridTerminalSystem.GetBlocksOfType(_aT,b=>b.CubeGrid==_f&&!_aM.ContainsKey(b.Position));
-for(int i=0;i<_aT.Count;i++){var a=_aT[i]as IMyRadioAntenna;var c=_aT[i]as IMyBeacon;var t=_aT[i]as IMyBatteryBlock;if(a!=null){a.Enabled=true;a.EnableBroadcasting
+Dir;}enum _c{Missing,There,Unfinished,Done,Wrong}List<_x>_a=new List<_x>();List<_bo>_b0=new List<_bo>();string[]_aB=new string[0];string _aa
+="",_cX="";bool _b1;int _b2;Dictionary<Vector3I,int>_aT=new Dictionary<Vector3I,int>();List<IMyProjector>_b3=new List<IMyProjector>();IMyProjector
+_t;IMyCubeGrid _f;Vector3I _B,_E;Vector3I _b4,_aU,_b5;string _F="";int _o,_bp;int _l=-1,_cY;int _aV,_aW,_b6,
+_b7,_U;bool _y;bool _Q,_bq;List<int>_z=new List<int>();List<int>_an=new List<int>();int _V;int _p=-1,_b8,_aC,_cZ;Vector3I
+_c0,_c1;string _b9="",_br="";static Vector3I[]_n={new Vector3I(1,0,0),new Vector3I(-1,0,0),new Vector3I(0,1,0),new Vector3I(0,-1,0),new
+Vector3I(0,0,1),new Vector3I(0,0,-1)};static string[]_c2={"Right","Left","Up","Down","Backward","Forward"};IMyBroadcastListener _ca;double _d,_aD=-99,_cb
+=-99,_cc=-99;int _b=-1,_cd=-1;int _ao;long _I;double _ce,_c3=-99;const double _dX=60;Vector3I _bs,_aE;string _c4="";HashSet<int>
+_R=new HashSet<int>();HashSet<int>_ap=new HashSet<int>();Dictionary<string,int>_bt=new Dictionary<string,int>();public Program(){Runtime.UpdateFrequency=UpdateFrequency.Update10;
+_ca=IGC.RegisterBroadcastListener(Channel+".weld");_cf=IGC.RegisterBroadcastListener(Channel+".pose2");_bu=(UseEmbeddedBlueprint?_dY:_dZ(Me.CustomData)).Split('\n');
+GridTerminalSystem.GetBlocksOfType(_b3,b=>b.CubeGrid==Me.CubeGrid);}void _c5(string s,HashSet<int>to,int _d0){var f=s.Split(',');int k;for(int i=0;i<f.Length;
+i++)if(int.TryParse(f[i],out k)&&k>=0&&k<_a.Count*_d0)to.Add(k);}public void Save(){if(_aF)return;Storage="SEAI2|"+_aa+_a.Count+"|"+string.Join(",",
+_R)+"|"+string.Join(",",_ap)+"|"+_ao+"|"+_I+"|"+_W;}public void Main(string _bv,UpdateType _eW){_d+=Runtime.TimeSinceLastRun.TotalSeconds;
+if((_bv??"").Trim().Equals("gps",StringComparison.OrdinalIgnoreCase))_bw=true;if(_bv!=null&&_bv.Trim().ToLower()=="reset"){_bx();
+_R.Clear();_ap.Clear();_b=_p=-1;_ab();_ac=-1;_h=_m=-1;_J.Clear();_l=-1;Save();}if(_aF){_d1();
+_cg();Echo("STACJA 2.2.1 / WCZYTUJE MAS "+_a.Count+"/2319");return;}_d2();_d3();_F=_cX;if(_F.Length==0)_F=_d4();if(_F.Length
+==0){if(_K>=0){_d5();_cg();Echo("STACJA 2.2.1 / USTAWIAM LISTE "+Math.Max(0,_K)+"/"+_a.Count);return;}if(_l>=0&&_l<_a.Count)
+_d6();else if(_l<0){_l=0;_aV=_aW=_b6=_b7=0;_cY=_t.RemainingBlocks;}else if(_l==_a.Count){Compare();_l++;}else if(_l
+==_a.Count+1){if(_Q||_aW==0)Sort();else _z.Clear();_l=-1;}if(_L>=0)_d7();if(_y&&(_Q||_bq))_d8();_d9();_ea();}else{_l
+=-1;_y=_Q=false;_U=0;_p=-1;}if(_d-_c6>=1||_F!=_c7||!string.IsNullOrWhiteSpace(_bv)){_c6=_d;_c7=_F;_eb();}_cg();Echo(_c8);
+if(_aX.Length>0)Echo(_aX);Echo("\nCzas "+Runtime.LastRunTimeMs.ToString("0.00")+" ms, instr. "+Runtime.CurrentInstructionCount);Runtime.UpdateFrequency
+=_d-_aD>90&&(_y||_F.Length>0)?UpdateFrequency.Update100:UpdateFrequency.Update10;}double _c6=-99;string _c8="",_c7="";Vector3I _c9(string s,
+int i){int d=_by?s[i]-'0':Array.IndexOf(_c2,s.Split(' ')[i]);if(d<0||d>5)throw new Exception("orientacja");return _n[d];}Vector3I _bz(string s){var
+a=_da(s);return new Vector3I(a[0],a[1],a[2]);}int[]_da(string s){if(s.Length==0)return new int[0];var f=s.Split(',');var a=new int[f.Length];for(int i=0;i<a.Length;
+i++)a[i]=int.Parse(f[i]);return a;}string _d4(){if((Me.CubeGrid.GridSizeEnum==VRage.Game.MyCubeSize.Large)!=_b1)return"lista jest dla "+(_b1?"duzej"
+:"malej")+" siatki, a stacja jest inna";IMyProjector p=null,_aY=null;for(int i=0;i<_b3.Count;i++){var q=_b3[i];if(q.Closed||!q.IsFunctional)continue;_aY=q;
+if(q.IsWorking&&q.IsProjecting&&q.TotalBlocks==_a.Count){p=q;break;}}if(p==null){_t=null;return _aY==null?"BRAK PROJEKTORA na tym gridzie (po dobudowaniu kliknij Recompile)"
+:!_aY.IsWorking?"projektor wylaczony albo bez pradu":!_aY.IsProjecting?"projektor nic nie wyswietla, wczytaj "+_aa:"projektor ma "+_aY.TotalBlocks+" blokow, lista "
++_a.Count+": to nie ten sam blueprint";}if(p==_t&&p.ProjectionOffset==_b4&&p.ProjectionRotation==_aU&&p.Position==_b5)return"";bool _bA=p!=_t;_t
+=p;_f=p.CubeGrid;_b4=p.ProjectionOffset;_aU=p.ProjectionRotation;_b5=p.Position;_l=-1;_y=_Q=false;_U=0;_p=-1;_ec();_ch|=_bA;
+return"";}void _ec(){var q=Quaternion.CreateFromYawPitchRoll(_aU.X*MathHelper.PiOver2,_aU.Y*MathHelper.PiOver2,_aU.Z*MathHelper.PiOver2);_ad=Turn(q,new Vector3I(1,0,0));
+_ae=Turn(q,new Vector3I(0,1,0));_af=Turn(q,new Vector3I(0,0,1));_aZ=_b5-_db(_b4);_bB=new Vector3I(int.MaxValue);_bC=new Vector3I(int.MinValue);
+_aT.Clear();_K=0;_b=_p=-1;_ab();_ac=_h=-1;_L=-1;_z.Clear();_an.Clear();_bD=0;_ag=-1;_m=-1;
+_bE=false;_J.Clear();_aq=null;_ed();}void _d5(){for(int n=0;n<24&&Budget&&_K<_a.Count;n++,_K++){int i
+=_K;var b=_a[i];b.Pos=_aZ+_ad*b.P.X+_ae*b.P.Y+_af*b.P.Z;Vector3I a=_aZ+_ad*b.Lo.X+_ae*b.Lo.Y+_af*b.Lo.Z,c=_aZ
++_ad*b.Hi.X+_ae*b.Hi.Y+_af*b.Hi.Z;b.Min=Vector3I.Min(a,c);b.Max=Vector3I.Max(a,c);b.S=_c.Missing;b.Start=false;b.Front=_ad*b.Look.X+_ae*b.Look.Y
++_af*b.Look.Z;b.Up=_ad*b.Head.X+_ae*b.Head.Y+_af*b.Head.Z;b.Cell=_aZ+_ad*b.PlanCell.X+_ae*b.PlanCell.Y+_af*b.PlanCell.Z;b.Dir=
+_ad*b.PlanDir.X+_ae*b.PlanDir.Y+_af*b.PlanDir.Z;_bB=Vector3I.Min(_bB,b.Min);_bC=Vector3I.Max(_bC,b.Max);Vector3I v;for(v.X=b.Min.X;
+v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++){_aT[v]=i;_ee(v,i);}}if(_K<_a.Count)return;_B
+=_bB;_E=_bC;Vector3I s=_E-_B;_o=s.X>=s.Y&&s.X>=s.Z?0:s.Y>=s.Z?1:2;_bp=int.MinValue;_K=-1;if(_ch){_ch=false;
+_ef();}}Vector3I Turn(Quaternion q,Vector3I v){return _db(Vector3I.Round(Vector3.Transform((Vector3)v,q)));}Vector3I _db(Vector3I v){var o=_t.Orientation;
+return-Base6Directions.GetIntVector(o.Left)*v.X+Base6Directions.GetIntVector(o.Up)*v.Y-Base6Directions.GetIntVector(o.Forward)*v.Z;}void _ef(){if(_t.GetProperty("KeepProjection")
+!=null)_t.SetValueBool("KeepProjection",true);var _a0=new List<IMyTerminalBlock>();GridTerminalSystem.GetBlocksOfType(_a0,b=>b.CubeGrid==_f&&!_aT.ContainsKey(b.Position));
+for(int i=0;i<_a0.Count;i++){var a=_a0[i]as IMyRadioAntenna;var c=_a0[i]as IMyBeacon;var t=_a0[i]as IMyBatteryBlock;if(a!=null){a.Enabled=true;a.EnableBroadcasting
 =true;a.Radius=AntennaRange;}if(c!=null){c.Enabled=BeaconRange>0;if(BeaconRange>0)c.Radius=BeaconRange;}if(t!=null){t.Enabled=true;t.ChargeMode=ChargeMode.Auto;}
-}}void _dX(){for(int n=0;n<BlocksPerRun&&Budget&&_l<_a.Count;n++,_l++){var b=_a[_l];_c _c2=b.S;b.S=Look(b);if(b.S!=_c2)_c3(_l);_c4(_l);
-if(_v&&!_by(b)&&_c2==_c.Missing&&b.S==_c.There&&_e-_b4<10&&_P.Add(_l))Save();if(!_v)b.Start=_d7(b);if(b.S==_c.Missing)_aO++;else if(b.S
-==_c.Wrong){_aO++;_bZ++;}else{_aP++;if(b.S==_c.Unfinished)_bY++;}}}_c Look(_u b){if(!_f.CubeExists(b.Pos)){Vector3I v;for(v.X=b.Min.X;v.X
+}}void _d6(){for(int n=0;n<BlocksPerRun&&Budget&&_l<_a.Count;n++,_l++){var b=_a[_l];_c _dc=b.S;b.S=Look(b);if(b.S!=_dc)_dd(_l);_de(_l);
+if(_y&&!_bF(b)&&_dc==_c.Missing&&b.S==_c.There&&_d-_cc<10&&_R.Add(_l))Save();if(!_y)b.Start=_eg(b);if(b.S==_c.Missing)_aV++;else if(b.S
+==_c.Wrong){_aV++;_b7++;}else{_aW++;if(b.S==_c.Unfinished)_b6++;}}}_c Look(_x b){if(!_f.CubeExists(b.Pos)){Vector3I v;for(v.X=b.Min.X;v.X
 <=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)if(_f.CubeExists(v))return _c.Wrong;return _c.Missing;}var s=_f.GetCubeBlock(b.Pos);
-if(s==null)return _c.There;var _ca=s.FatBlock;if(_ca==null||_ca.Min!=b.Min||_ca.Max!=b.Max||s.BlockDefinition.TypeIdString!="MyObjectBuilder_"+b.K.Type||(s.BlockDefinition.SubtypeName
-??"")!=b.K.Sub)return _c.Wrong;return s.IsFullIntegrity?_c.Done:_c.Unfinished;}bool _d7(_u b){Vector3I v;for(v.X=b.Min.X;v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;
-v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)for(int d=0;d<6;d++){Vector3I c=v+_n[d];if(!_aM.ContainsKey(c)&&_f.CubeExists(c)&&_f.GetCubeBlock(c)
-==null)return true;}return false;}void Compare(){_aU=_aO;_bz=_bY;_v=true;_bj=_aP==0;if(_bi==int.MinValue)
-for(int i=0;i<_a.Count;i++)if(_a[i].Start){_bi=_a[i].Min[_o];break;}int _aV=_r.RemainingBlocks;if(_aV!=_cO)return;if(_aV==_aO)
-{_R=0;_O=_aP>0;}else if(++_R>2)_O=false;}IMyBroadcastListener _b7;Vector3D _cb;double _aW=-99;int _U=-1,_cc=-1;
-long _T;bool PoseFresh{get{return _G!=0&&_U>=0&&_e-_aW<3;}}void _dT(){for(int n=0;n<24&&_b7.HasPendingMessage;n++){var m=_b7.AcceptMessage();
+if(s==null)return _c.There;var _ci=s.FatBlock;if(_ci==null||_ci.Min!=b.Min||_ci.Max!=b.Max||s.BlockDefinition.TypeIdString!="MyObjectBuilder_"+b.K.Type||(s.BlockDefinition.SubtypeName
+??"")!=b.K.Sub)return _c.Wrong;return s.IsFullIntegrity?_c.Done:_c.Unfinished;}bool _eg(_x b){Vector3I v;for(v.X=b.Min.X;v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;
+v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)for(int d=0;d<6;d++){Vector3I c=v+_n[d];if(!_aT.ContainsKey(c)&&_f.CubeExists(c)&&_f.GetCubeBlock(c)
+==null)return true;}return false;}void Compare(){_a1=_aV;_bG=_b6;_y=true;_bq=_aW==0;if(_bp==int.MinValue)
+for(int i=0;i<_a.Count;i++)if(_a[i].Start){_bp=_a[i].Min[_o];break;}int _a2=_t.RemainingBlocks;if(_a2!=_cY)return;if(_a2==_aV)
+{_U=0;_Q=_aW>0;}else if(++_U>2)_Q=false;}IMyBroadcastListener _cf;Vector3D _cj;double _a3=-99;int _C=-1,_ck=-1;
+long _W;bool PoseFresh{get{return _I!=0&&_C>=0&&_d-_a3<3;}}void _d2(){for(int n=0;n<24&&_cf.HasPendingMessage;n++){var m=_cf.AcceptMessage();
 if(!(m.Data is MyTuple<long,long,int,int,Vector3D>))continue;var d=(MyTuple<long,long,int,int,Vector3D>)m.Data;if(d.Item1!=0&&d.Item1!=Me.EntityId||d.Item2<=0||!d.Item5.IsValid())
-continue;if(d.Item4<0&&m.Source!=_G)continue;if(m.Source!=_G){if(_G!=0&&_e-_b6<_dO)continue;_G=m.Source;_T=0;_d=_p=-1;_Z();
-_h=-1;}if(d.Item2<_T||d.Item2==_T&&d.Item3<=_cc)continue;if(d.Item2!=_T){_T=d.Item2;_an=-1;_cc=-1;_d=
-_p=-1;_Z();_h=_m=-1;_aa=-1;if(_v)Sort();}_cc=d.Item3;_U=d.Item4;_cb=d.Item5;_aW=_b6=
-_ay=_e;}}void _dU(){for(int n=0;n<24&&_b2.HasPendingMessage;n++){var m=_b2.AcceptMessage();if(!(m.Data is MyTuple<long,long,int,int,int,MyTuple<Vector3I,Vector3I>>))
-continue;var d=(MyTuple<long,long,int,int,int,MyTuple<Vector3I,Vector3I>>)m.Data;if(m.Source!=_G||d.Item1!=Me.EntityId||d.Item2!=_T||_e-_aW>5)continue;
-int _D=d.Item4,_aq=d.Item5;if(_aq==1&&_D==_d&&_D>=0&&d.Item6.Item1==_bl&&d.Item6.Item2==_az&&d.Item3==_an)_b4=_cT=_ay=_e;if(d.Item3
-<=_an)continue;if(_aq==9){_bq();_an=d.Item3;_P.Clear();_ao.Clear();_d=_p=-1;_Z();_aa=_h=_m=-1;_H.Clear();
-_l=-1;Save();continue;}if(_aq==10)continue;if(_aq<1||_aq>3||_D!=_d||_D<0||d.Item6.Item1!=_bl||d.Item6.Item2!=_az)continue;_an=d.Item3;
-_b6=_ay=_e;if(_aq==1){_b5=_D;_b4=_cT=_e;_P.Add(_D);}else{_b5=-1;_a[_D].S=Look(_a[_D]);_c3(_D);if(_aq==2){
-_P.Remove(_D);_aa=-1;}else{int _c5=Array.IndexOf(_n,_az);if(_c5>=0)_ao.Add(_D*6+_c5);_aa=_D;}_d=_p=-1;_Z();_h
-=-1;Sort();}Save();}}bool Busy{get{return _d>=0&&_b5==_d&&_e-_ay<10;}}void _d0(){if(_d<0&&_p>=0&&PoseFresh&&(_U==0||_U==4)){_d=
-_p;_bl=_cQ;_az=_cR;_p=-1;}if(_e-_b3<0.3)return;if(_d>=0)_a[_d].S=Look(_a[_d]);var sb=new StringBuilder("W2|");int _aV
-=_aU;bool _d8=_bz>0||_P.Count>0;sb.Append(_aV).Append('|').Append(_a.Count).Append('|').Append(_v&&_O&&_aV==0&&!_d8
-?1:0).Append('|');sb.Append(_R>2?"lista nie pasuje do projektora":!_v||!_O&&!_bj?"stacja sprawdza bloki":_b0>0?_c6()+": "+_b1:"").Append('|');
-Vector3I lo=_f.Min,hi=_f.Max;_aB(sb,lo).Append(',');_aB(sb,hi).Append('|');_aB(sb,Vector3I.Min(lo,_z)).Append(',');_aB(sb,Vector3I.Max(hi,_B)).Append('|');
-if(_d>=0){var b=_a[_d];var _bA=b.S==_c.Unfinished?_f.GetCubeBlock(b.Pos):null;sb.Append(_d).Append(';');_aB(sb,_bl).Append(';');_aB(sb,_az).Append(';').Append((int)b.S).Append(';');
-sb.Append(_bA!=null?(int)(_bA.BuildLevelRatio*1000):0).Append(';').Append(_K(b)).Append(';');if(_bA==null)_c7(sb,b);else{_bm.Clear();_bA.GetMissingComponents(_bm);
-bool _bt=true;for(int i=0;i<b.K.Part.Length;i++){int n;string c=_aw[b.K.Part[i]];if(!_bm.TryGetValue(c,out n)||n<=0)continue;sb.Append(_bt?"":",").Append(c).Append('*').Append(n);
-_bt=false;_bm.Remove(c);}}if(_cd(b)>0)sb.Append(';').Append(_cd(b));}sb.Append('|');for(int i=0,n=0;i<_am.Count&&n<160;i++)if(_am[i]!=_d&&_a[_am[i]].S
-==_c.Missing){if(n++ >0)sb.Append(';');_c7(sb,_a[_am[i]]);}sb.Append('|').Append(_G).Append('|').Append(_T);string t=sb.ToString();if(t==_cU&&
-_e-_b3<1)return;_cU=t;_b3=_e;IGC.SendBroadcastMessage(Channel+".job",new MyTuple<MatrixD,string>(_f.WorldMatrix,t));}static StringBuilder _aB(StringBuilder
-sb,Vector3I v){return sb.Append(v.X).Append(',').Append(v.Y).Append(',').Append(v.Z);}void _c7(StringBuilder sb,_u b){for(int i=0;i<b.K.Part.Length;i++)sb.Append(i
-==0?"":",").Append(_aw[b.K.Part[i]]).Append('*').Append(b.K.Count[i]);}bool _ce(int i){var s=_a[i].S;return s==_c.Unfinished||s==_c.There&&!_by(_a[i])
-&&_P.Contains(i);}int _J=-1,_bw;int _ae=-1,_cf;int _cg;double[]_ap;int _ch;bool _bx;string _aC
-="";List<int>_ci=new List<int>(),_cj=new List<int>();HashSet<int>_H=new HashSet<int>();Queue<int>_aD=new Queue<int>();int[]_af;
-int _aX,_m=-1;Dictionary<int,string>_i=new Dictionary<int,string>();Dictionary<int,Vector3I>_aE=new Dictionary<int,Vector3I>();
-int _aF;double _ck;void _bq(){_i.Clear();_aE.Clear();_aF=_V;_ck=_e+15;
-}void _d9(){if(_i.Count>0&&(_aF!=_V||_S>=_w.Count&&_e>=_ck)){_bq();_S=0;_H.Clear();
-}}void _c8(int i,string _cl){if(!_E(i))return;if(_i.Count==0){_aF=_V;_ck=_e+15;}_i[i]=_cl;if(_h==i
-&&_bB&&_L<0)_aE[i]=_c9;}void _cm(string _cl){_c8(_m,_cl);foreach(int i in _aG)_c8(i,"zalezne dojscie");
-_m=-1;}string _da(){var sb=new StringBuilder();int n=0;foreach(var _Q in _i){if(!_E(_Q.Key))continue;var b=_a[_Q.Key];
-if(n++>=3){sb.Append(" ...");break;}if(sb.Length>0)sb.Append("; ");sb.Append('#').Append(_Q.Key).Append(" L").Append(_aY(_Q.Key)+1).Append(' ').Append(_K(b)).Append(" [").Append(b.Pos.X).Append(',').Append(b.Pos.Y).Append(',').Append(b.Pos.Z)
-.Append("] ").Append(_Q.Value);}return sb.ToString();}bool _E(int i){return i>=0&&i<_a.Count&&(_a[i].S==_c.Missing||_ce(i));}bool _ea(int i)
-{var s=_a[i].S;return s!=_c.Missing&&s!=_c.Wrong;}bool _by(_u b){return b.K.Type=="CubeBlock"&&b.K.Sub.IndexOf("Armor",StringComparison.OrdinalIgnoreCase)
->=0;}void _c4(int i){var b=_a[i];if(b.S!=_c.Done&&!(b.S==_c.There&&_by(b)))return;_i.Remove(i);_aE.Remove(i);if(i!=_d
-&&_P.Remove(i))Save();}void _eb(){if(_bw!=0)return;int _aZ=_bi;if(_aZ==int.MinValue){_aZ=_z[_o];for(int i=0;i<_a.Count;
-i++)if(_ea(i)){_aZ=_a[i].Min[_o];break;}}_bw=_aZ-_z[_o]<=_B[_o]-_aZ?1:-1;}int _aY(int i){var b=_a[i];return _bw
->=0?b.Min[_o]-_z[_o]:_B[_o]-b.Max[_o];}int _cn(int i){return _by(_a[i])?1:0;}double _ec(int i){var b=_a[i];int a=(_o+1)%3,
-c=(_o+2)%3;double x=((double)b.Min[a]+b.Max[a]-_z[a]-_B[a])/Math.Max(1,_B[a]-_z[a]+1);double y=((double)b.Min[c]+b.Max[c]-_z[c]-_B[c])/Math.Max(1,_B[c]-_z[c]+1);
-return _aY(i)*10.0+_cn(i)*3.0+x*x+y*y;}void Sort(){if(_J>=0){_bx=true;return;}_eb();if(_ap==null||_ap.Length!=_a.Count)
-{_ap=new double[_a.Count];_ch=0;}_J=0;_cg=0;_ci.Clear();_cj.Clear();}void _db(List<int>_k,int i){double _dc=_ap[i];
-int lo=0,hi=_k.Count;while(lo<hi){int _co=(lo+hi)/2,_dd=_k[_co];double r=_ap[_dd];if(r<_dc||r==_dc&&_dd<i)lo=_co+1;else hi=_co;}_k.Insert(lo,i);
-}void _dY(){for(int n=0;n<96&&Budget&&_J<_a.Count;n++,_J++){int i=_J;if(i>=_ch){_ap[i]=_ec(i);_ch=i+1;}_c4(i);
-if(!_E(i))continue;_db(_ci,i);if(_a[i].S==_c.Missing)_db(_cj,i);if(_a[i].Start||_cp(_a[i])||_ce(i))_cg++;
-}if(_J<_a.Count)return;_w.Clear();_w.AddRange(_ci);_am.Clear();_am.AddRange(_cj);_S=0;_cP=_cg;_ae=_w.Count>0?_aY(_w[0]):-1;
-if(_w.Count>0)_cf=_cn(_w[0]);_ax=0;_bk="";_aC="";_J=-1;if(_m<0&&_h<0)_H.Clear();
-if(_bx){_bx=false;Sort();}}void _bC(int _q){_m=_q;_aD.Clear();if(_af==null||_af.Length!=_a.Count)
-_af=new int[_a.Count];if(++_aX==int.MaxValue){Array.Clear(_af,0,_af.Length);_aX=1;}_af[_q]=_aX;
-_aD.Enqueue(_q);}int _ed(){for(int n=0;n<96&&Budget&&_aD.Count>0;n++){int i=_aD.Dequeue();var b=_a[i];if(_H.Contains(i)
-||b.S==_c.Wrong)continue;if(_ce(i)||b.Start||_cp(b))return i;for(int j=0;j<b.Near.Length;j++){int k=b.Near[j];if(_af[k]==_aX||_a[k].S==_c.Wrong
-||_H.Contains(k))continue;_af[k]=_aX;_aD.Enqueue(k);}}return _aD.Count>0?-2:-1;}string _c6(){if(_ae<0)
-return _J>=0?"UKLADAM KOLEJKE WARSTW":"";return"WARSTWA "+(_ae+1)+"/"+(_B[_o]-_z[_o]+1)+" / "+(_cf==0?"WNETRZE":"PANCERZ OD SRODKA")
-+(_aC.Length>0?" / "+_aC:"");}class _cq{public Vector3I Cell;public int Side;public double Distance;}List<_cq>_a0=new List<_cq>();
-int _h=-1,_bD,_aa=-1;Vector3I _a1,_cr,_cs,_de,_df;int _a2,_a3,_ct;bool _bE;bool _bB;Vector3I
-_c9;bool Budget{get{return Runtime.CurrentInstructionCount<Runtime.MaxInstructionCount*0.65;}}void _cu(int i){_h=i;_bD
-=0;_bE=false;_a0.Clear();_bB=false;var b=_a[i];for(int d=0;d<6;d++){if(!_aH&&_ao.Contains(i*6+d)||_ee(b,_n[d]))
-continue;if(_cd(b)>0){Vector3I _dg=_cv(b)?b.Front:b.Up;if(_n[d]==_dg)_dh(_cv(b)?b.Pos:(b.Min+b.Max)/2+_dg,d);continue;}Vector3I v;for(v.X=b.Min.X;
-v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)if(v[d/2]==(d%2==0?b.Max:b.Min)[d/2])_dh(v,d);}_a0.Sort((a,b2)
-=>{int _di=a.Distance.CompareTo(b2.Distance);return _di!=0?_di:a.Side.CompareTo(b2.Side);});}void _dh(Vector3I c,int d){Vector3D _ef=Vector3D.Transform(((Vector3D)c+(Vector3D)_n[d]*0.5)*_f.GridSize,
-_f.WorldMatrix);_a0.Add(new _cq{Cell=c,Side=d,Distance=Vector3D.DistanceSquared(_cb,_ef)});}int _bF(out Vector3I _j,out Vector3I
-_s){return _bF(out _j,out _s,CorridorCellsPerRun);}int _bF(out Vector3I _j,out Vector3I _s,int _eg){_j=_s=Vector3I.Zero;_ct=0;
-for(int _dj=0;_dj<_eg&&Budget;){if(_bD>=_a0.Count)return-1;var a=_a0[_bD];Vector3I f=_n[a.Side];if(!_bE){
-_a1=a.Cell+f;_cr=_n[(a.Side+2)%6];_cs=_n[(a.Side+4)%6];_de=Vector3I.Min(_f.Min,_z)-1;_df=Vector3I.Max(_f.Max,_B)+1;_a2=_a3=-Clear;
-_bE=true;}if(!_a1.IsInsideInclusiveEnd(_de,_df)){_j=a.Cell;_s=f;return 1;}_dj++;_ct++;if(_eh(_a1+_cr*_a2+_cs*_a3)){
-if(!_bB&&_L<0){_c9=_a1+_cr*_a2+_cs*_a3;_bB=true;}_bD++;_bE=false;continue;}if(++_a3>Clear)
-{_a3=-Clear;if(++_a2>Clear){_a2=-Clear;_a1+=f;}}}return 0;}void _dZ(){if(_d>=0||_p>=0||!PoseFresh||_U!=0&&_U!=4)return;if(_ag>=0
-&&_dk!=_V){int _q=_m;_Z();if(_E(_q))_bC(_q);return;}if(_ag>=0){int _a4=_ei();
-if(_a4==-2)return;int _M=_ag;_ag=_ar=_L=_h=-1;_aH=false;if(_a4>=0){_H.Add(_M);
-_aG.Add(_M);_aC="NAJPIERW DOJSCIE DO "+_K(_a[_a4]);if(_aG.Contains(_a4)){_cm("zalezne dojscia");_ax++;
-_bk="zalezne dojscia";return;}_bC(_a4);return;}_dl(_M,_dm,_dn);return;}if(_h<0){if(_m<0){if(_J>=0)
-return;_d9();_aG.Clear();_H.Clear();int _q=_aa;_aa=-1;if(!_E(_q)||_i.ContainsKey(_q)){int n=0;while(_S<_w.Count
-&&(!_E(_w[_S])||_i.ContainsKey(_w[_S]))&&n++<96&&Budget)_S++;if(_S>=_w.Count){_p=-1;_b0=_i.Count;_b1=_da();
-if(_ae>=0)_aC="BRAK DOSTEPNEGO ZADANIA / ZALEGLE "+_i.Count;return;}if(n>=96||!Budget)return;_q=_w[_S++];}_a[_q].S=Look(_a[_q]);
-if(!_E(_q)){Sort();return;}_ae=_aY(_q);_cf=_cn(_q);_bC(_q);}int i=_ed();if(i==-2)return;if(i<0){_ax++;
-_bk=_K(_a[_m])+" / brak polaczenia";_cm("brak dostepnej podpory");return;}_a[i].S=Look(_a[i]);if(!_E(i)){_m=-1;
-Sort();return;}_cu(i);}Vector3I c,d;int _x=_bF(out c,out d);if(_x==0)return;if(_x>0){if(_a[_h].S==_c.Missing)_ej(_h,c,d);
-else _dl(_h,c,d);}else{_ax++;if(_ax<4)_bk+=(_ax>1?", ":"")+_K(_a[_h]);_H.Add(_h);
-if(_h!=_m)_bC(_m);else _cm("brak dojscia z 6 stron");_h=-1;}}void _dl(int _M,Vector3I _j,Vector3I
-_s){_p=_M;_cQ=_j;_cR=_s;_h=-1;_i.Remove(_M);_aE.Remove(_M);_aC=_p!=_m?"PODPORA DLA "+_K(_a[_m]):_aG.Count>0?"ZACHOWUJE DOJSCIE DO WNETRZA":"";
-_m=-1;_b0=0;_b1="";}static bool _ee(_u b,Vector3I d){return b.K.Type=="Drill"&&d==b.Front;}static bool _cv(_u b){return b.K.Type==
-"CameraBlock";}static int _cd(_u b){if(_cv(b))return 21;if(b.Max-b.Min!=new Vector3I(2))return 0;return b.K.Type=="LargeGatlingTurret"?b.K.Sub==""?31:23:b.K.Type
-=="LargeMissileTurret"&&b.K.Sub==""?23:0;}bool _eK(Vector3I c,int d,int _ek){int k;for(int n=0;n<6;n++)if(n/2!=d/2&&_aM.TryGetValue(c+_n[d]+_n[n],out k)
-&&_a[k].S==_c.Missing&&(_ek==2?_cp(_a[k]):_a[k].Max[d/2]>_a[k].Min[d/2]))return false;return true;}bool _cp(_u b){for(int j=0;j<b.Near.Length;
-j++){var s=_a[b.Near[j]].S;if(s!=_c.Missing&&s!=_c.Wrong)return true;}return false;}bool _eL(Vector3I c,int d,bool _el){Vector3I f=_n[d],r=_n[(d+2)%6],
-u=_n[(d+4)%6],lo=_f.Min-1,hi=_f.Max+1;if(_el){c+=f;if(_f.CubeExists(c))return false;}for(c+=f;c.IsInsideInclusiveEnd(lo,hi);c+=f)for(int i=-Clear;i<=
-Clear;i++)for(int j=-Clear;j<=Clear;j++)if(_f.CubeExists(c+r*i+u*j))return false;return true;}string _K(_u b){return b.K.Sub.Length>0?b.K.Sub:b.K.Type;}void
-_d2(){var sb=new StringBuilder("PROJEKTOR 2.2 / WARSTWY OD SRODKA");if(_Y.Length>0)sb.Append(": ").Append(_Y);sb.Append('\n');if(_C.Length>0)sb.Append(_C);
-else if(!_v)sb.Append("sprawdzam bloki...");else{int _bG=_a.Count-_aU,un=_bz,_do=_bZ;string _em="terminal",_en
-="sprawdz projekcje";sb.Append(_R>2?"LISTA NIE PASUJE, nie buduj":_bG==0?"lista wczytana, postaw pierwszy blok":!_O?"sprawdzam liste...":_bG==_a.Count
-?(un>0?"WSZYSTKO STOI, sa niedospawane":"GOTOWE"):"LISTA OK");sb.Append("\nStoi ").Append(_bG).Append(" z ").Append(_a.Count).Append(", projektor: brakuje ").Append(_r.RemainingBlocks);
-sb.Append("\n").Append(_c6());if(un>0)sb.Append("\nNiedospawane: ").Append(un).Append(" (").Append(_em).Append(')');if(_do>0)sb.Append("\nINNY BLOK W TYM MIEJSCU: ").Append(_do).Append(" (").Append(_en).Append(')');
-if(_d>=0&&_R<3){var b=_a[_d];sb.Append("\nNastepny: ").Append(_K(b)).Append(", dojscie od ").Append(Side(_az));for(int i=0;i<b.K.Part.Length;i++)
-sb.Append(i==0?"\n  ":", ").Append(_aw[b.K.Part[i]]).Append(' ').Append(b.K.Count[i]);}sb.Append("\nDron: ").Append(_e-_ay>10?"nie melduje pracy":Busy?"spawa "
-+_K(_a[_d]):_U==4?"w doku":_U==0?(_d<0?"czeka na zlecenie":"ma zlecenie"):"leci");if(_i.Count>0)sb.Append("\nZALEGLE / PONOWIE: ").Append(_i.Count).Append("\n").Append(_da());
-if(_bG<_a.Count)sb.Append("\nDo postawienia teraz: ").Append(_cP).Append(" (projektor: ").Append(_r.BuildableBlocksCount).Append(')');}if(_bH.Length>0)
-sb.Append("\n").Append(_bH);string t=sb.ToString();_cY=t;_eo(t);}string Side(Vector3I d){var o=_r.Orientation;return d==Base6Directions.GetIntVector(o.Forward)
+continue;if(d.Item4<0&&m.Source!=_I)continue;if(m.Source!=_I){if(_I!=0&&_d-_ce<_dX)continue;_I=m.Source;_W=0;_b=_p=-1;_ab();
+_h=-1;}if(d.Item2<_W||d.Item2==_W&&d.Item3<=_ck)continue;if(d.Item2!=_W){_W=d.Item2;_ao=-1;_ck=-1;_b=
+_p=-1;_ab();_h=_m=-1;_ac=-1;if(_y)Sort();}_ck=d.Item3;_C=d.Item4;_cj=d.Item5;_a3=_ce=
+_aD=_d;}}void _d3(){for(int n=0;n<24&&_ca.HasPendingMessage;n++){var m=_ca.AcceptMessage();if(!(m.Data is MyTuple<long,long,int,int,int,MyTuple<Vector3I,Vector3I>>))
+continue;var d=(MyTuple<long,long,int,int,int,MyTuple<Vector3I,Vector3I>>)m.Data;if(m.Source!=_I||d.Item1!=Me.EntityId||d.Item2!=_W||_d-_a3>5)continue;
+int _G=d.Item4,_ar=d.Item5;if(_ar==1&&_G==_b&&_G>=0&&d.Item6.Item1==_bs&&d.Item6.Item2==_aE&&d.Item3==_ao)_cc=_c3=_aD=_d;if(d.Item3
+<=_ao)continue;if(_ar==9){_bx();_ao=d.Item3;_R.Clear();_ap.Clear();_b=_p=-1;_ab();_ac=_h=_m=-1;_J.Clear();
+_l=-1;Save();continue;}if(_ar==10)continue;if(_ar<1||_ar>3||_G!=_b||_G<0||d.Item6.Item1!=_bs||d.Item6.Item2!=_aE)continue;_ao=d.Item3;
+_ce=_aD=_d;if(_ar==1){_cd=_G;_cc=_c3=_d;_R.Add(_G);}else{_cd=-1;_a[_G].S=Look(_a[_G]);_dd(_G);if(_ar==2){
+_R.Remove(_G);_ac=-1;}else{int _df=Array.IndexOf(_n,_aE);if(_df>=0)_ap.Add(_G*6+_df);_ac=_G;}_b=_p=-1;_ab();_h
+=-1;Sort();}Save();}}bool Busy{get{return _b>=0&&_cd==_b&&_d-_aD<10;}}void _d9(){if(_b<0&&_p>=0&&PoseFresh&&(_C==0||_C==4)){_b=
+_p;_bs=_c0;_aE=_c1;_p=-1;}if(_d-_cb<0.3)return;if(_b>=0)_a[_b].S=Look(_a[_b]);var sb=new StringBuilder("W2|");int _a2
+=_a1;bool _eh=_bG>0||_R.Count>0;sb.Append(_a2).Append('|').Append(_a.Count).Append('|').Append(_y&&_Q&&_a2==0&&!_eh
+?1:0).Append('|');sb.Append(_U>2?"lista nie pasuje do projektora":!_y||!_Q&&!_bq?"stacja sprawdza bloki":_b8>0?_dg()+": "+_b9:"").Append('|');
+Vector3I lo=_f.Min,hi=_f.Max;_aG(sb,lo).Append(',');_aG(sb,hi).Append('|');_aG(sb,Vector3I.Min(lo,_B)).Append(',');_aG(sb,Vector3I.Max(hi,_E)).Append('|');
+if(_b>=0){var b=_a[_b];var _bH=b.S==_c.Unfinished?_f.GetCubeBlock(b.Pos):null;sb.Append(_b).Append(';');_aG(sb,_bs).Append(';');_aG(sb,_aE).Append(';').Append((int)b.S).Append(';');
+sb.Append(_bH!=null?(int)(_bH.BuildLevelRatio*1000):0).Append(';').Append(_M(b)).Append(';');if(_bH==null)_dh(sb,b);else{_bt.Clear();_bH.GetMissingComponents(_bt);
+bool _bA=true;for(int i=0;i<b.K.Part.Length;i++){int n;string c=_aB[b.K.Part[i]];if(!_bt.TryGetValue(c,out n)||n<=0)continue;sb.Append(_bA?"":",").Append(c).Append('*').Append(n);
+_bA=false;_bt.Remove(c);}}if(_cl(b)>0)sb.Append(';').Append(_cl(b));}sb.Append('|');for(int i=0,n=0;i<_an.Count&&n<160;i++)if(_an[i]!=_b&&_a[_an[i]].S
+==_c.Missing){if(n++ >0)sb.Append(';');_dh(sb,_a[_an[i]]);}sb.Append('|').Append(_I).Append('|').Append(_W);string t=sb.ToString();if(t==_c4&&
+_d-_cb<1)return;_c4=t;_cb=_d;IGC.SendBroadcastMessage(Channel+".job",new MyTuple<MatrixD,string>(_f.WorldMatrix,t));}static StringBuilder _aG(StringBuilder
+sb,Vector3I v){return sb.Append(v.X).Append(',').Append(v.Y).Append(',').Append(v.Z);}void _dh(StringBuilder sb,_x b){for(int i=0;i<b.K.Part.Length;i++)sb.Append(i
+==0?"":",").Append(_aB[b.K.Part[i]]).Append('*').Append(b.K.Count[i]);}bool _cm(int i){var s=_a[i].S;return s==_c.Unfinished||s==_c.There&&!_bF(_a[i])
+&&_R.Contains(i);}int _L=-1,_bD;int _ag=-1,_cn;int _co;double[]_aq;int _cp;bool _bE;string _aH
+="";List<int>_cq=new List<int>(),_cr=new List<int>();HashSet<int>_J=new HashSet<int>();Queue<int>_aI=new Queue<int>();int[]_ah;
+int _a4,_m=-1;Dictionary<int,string>_i=new Dictionary<int,string>();Dictionary<int,Vector3I>_aJ=new Dictionary<int,Vector3I>();
+int _aK;double _cs;void _bx(){_i.Clear();_aJ.Clear();_aK=_X;_cs=_d+15;
+}void _ei(){if(_i.Count>0&&(_aK!=_X||_V>=_z.Count&&_d>=_cs)){_bx();_V=0;_J.Clear();
+}}void _di(int i,string _ct){if(!_H(i))return;if(_i.Count==0){_aK=_X;_cs=_d+15;}_i[i]=_ct;if(_h==i
+&&_bI&&_N<0)_aJ[i]=_dj;}void _cu(string _ct){_di(_m,_ct);foreach(int i in _aL)_di(i,"zalezne dojscie");
+_m=-1;}string _dk(){var sb=new StringBuilder();int n=0;foreach(var _S in _i){if(!_H(_S.Key))continue;var b=_a[_S.Key];
+if(n++>=3){sb.Append(" ...");break;}if(sb.Length>0)sb.Append("; ");sb.Append('#').Append(_S.Key).Append(" L").Append(_a5(_S.Key)+1).Append(' ').Append(_M(b)).Append(" [").Append(b.Pos.X).Append(',').Append(b.Pos.Y).Append(',').Append(b.Pos.Z)
+.Append("] ").Append(_S.Value);}return sb.ToString();}bool _H(int i){return i>=0&&i<_a.Count&&(_a[i].S==_c.Missing||_cm(i));}bool _ej(int i)
+{var s=_a[i].S;return s!=_c.Missing&&s!=_c.Wrong;}bool _bF(_x b){return b.K.Type=="CubeBlock"&&b.K.Sub.IndexOf("Armor",StringComparison.OrdinalIgnoreCase)
+>=0;}void _de(int i){var b=_a[i];if(b.S!=_c.Done&&!(b.S==_c.There&&_bF(b)))return;_i.Remove(i);_aJ.Remove(i);if(i!=_b
+&&_R.Remove(i))Save();}void _ek(){if(_bD!=0)return;int _a6=_bp;if(_a6==int.MinValue){_a6=_B[_o];for(int i=0;i<_a.Count;
+i++)if(_ej(i)){_a6=_a[i].Min[_o];break;}}_bD=_a6-_B[_o]<=_E[_o]-_a6?1:-1;}int _a5(int i){var b=_a[i];return _bD
+>=0?b.Min[_o]-_B[_o]:_E[_o]-b.Max[_o];}int _cv(int i){return _bF(_a[i])?1:0;}double _el(int i){var b=_a[i];int a=(_o+1)%3,
+c=(_o+2)%3;double x=((double)b.Min[a]+b.Max[a]-_B[a]-_E[a])/Math.Max(1,_E[a]-_B[a]+1);double y=((double)b.Min[c]+b.Max[c]-_B[c]-_E[c])/Math.Max(1,_E[c]-_B[c]+1);
+return _a5(i)*10.0+_cv(i)*3.0+x*x+y*y;}void Sort(){if(_L>=0){_bE=true;return;}_ek();if(_aq==null||_aq.Length!=_a.Count)
+{_aq=new double[_a.Count];_cp=0;}_L=0;_co=0;_cq.Clear();_cr.Clear();}void _dl(List<int>_k,int i){double _dm=_aq[i];
+int lo=0,hi=_k.Count;while(lo<hi){int _cw=(lo+hi)/2,_dn=_k[_cw];double r=_aq[_dn];if(r<_dm||r==_dm&&_dn<i)lo=_cw+1;else hi=_cw;}_k.Insert(lo,i);
+}void _d7(){for(int n=0;n<96&&Budget&&_L<_a.Count;n++,_L++){int i=_L;if(i>=_cp){_aq[i]=_el(i);_cp=i+1;}_de(i);
+if(!_H(i))continue;_dl(_cq,i);if(_a[i].S==_c.Missing)_dl(_cr,i);if(_a[i].Start||_cx(_a[i])||_cm(i))_co++;
+}if(_L<_a.Count)return;_z.Clear();_z.AddRange(_cq);_an.Clear();_an.AddRange(_cr);_V=0;_cZ=_co;_ag=_z.Count>0?_a5(_z[0]):-1;
+if(_z.Count>0)_cn=_cv(_z[0]);_aC=0;_br="";_aH="";_L=-1;if(_m<0&&_h<0)_J.Clear();
+if(_bE){_bE=false;Sort();}}void _bJ(int _q){_m=_q;_aI.Clear();if(_ah==null||_ah.Length!=_a.Count)
+_ah=new int[_a.Count];if(++_a4==int.MaxValue){Array.Clear(_ah,0,_ah.Length);_a4=1;}_ah[_q]=_a4;
+_aI.Enqueue(_q);}int _em(){for(int n=0;n<96&&Budget&&_aI.Count>0;n++){int i=_aI.Dequeue();var b=_a[i];if(_J.Contains(i)
+||b.S==_c.Wrong)continue;if(_cm(i)||b.Start||_cx(b))return i;for(int j=0;j<b.Near.Length;j++){int k=b.Near[j];if(_ah[k]==_a4||_a[k].S==_c.Wrong
+||_J.Contains(k))continue;_ah[k]=_a4;_aI.Enqueue(k);}}return _aI.Count>0?-2:-1;}string _dg(){if(_ag<0)
+return _L>=0?"UKLADAM KOLEJKE WARSTW":"";return"WARSTWA "+(_ag+1)+"/"+(_E[_o]-_B[_o]+1)+" / "+(_cn==0?"WNETRZE":"PANCERZ OD SRODKA")
++(_aH.Length>0?" / "+_aH:"");}class _cy{public Vector3I Cell;public int Side;public double Distance;}List<_cy>_a7=new List<_cy>();
+int _h=-1,_bK,_ac=-1;Vector3I _a8,_cz,_cA,_do,_dp;int _a9,_ba,_cB;bool _bL;bool _bI;Vector3I
+_dj;bool Budget{get{return Runtime.CurrentInstructionCount<Runtime.MaxInstructionCount*0.65;}}void _cC(int i){_h=i;_bK
+=0;_bL=false;_a7.Clear();_bI=false;var b=_a[i];for(int d=0;d<6;d++){if(!_aM&&_ap.Contains(i*6+d)||_en(b,_n[d]))
+continue;if(_cl(b)>0){Vector3I _dq=_cD(b)?b.Front:b.Up;if(_n[d]==_dq)_dr(_cD(b)?b.Pos:(b.Min+b.Max)/2+_dq,d);continue;}Vector3I v;for(v.X=b.Min.X;
+v.X<=b.Max.X;v.X++)for(v.Y=b.Min.Y;v.Y<=b.Max.Y;v.Y++)for(v.Z=b.Min.Z;v.Z<=b.Max.Z;v.Z++)if(v[d/2]==(d%2==0?b.Max:b.Min)[d/2])_dr(v,d);}_a7.Sort((a,b2)
+=>{int _ds=a.Distance.CompareTo(b2.Distance);return _ds!=0?_ds:a.Side.CompareTo(b2.Side);});}void _dr(Vector3I c,int d){Vector3D _eo=Vector3D.Transform(((Vector3D)c+(Vector3D)_n[d]*0.5)*_f.GridSize,
+_f.WorldMatrix);_a7.Add(new _cy{Cell=c,Side=d,Distance=Vector3D.DistanceSquared(_cj,_eo)});}int _bM(out Vector3I _j,out Vector3I
+_u){return _bM(out _j,out _u,CorridorCellsPerRun);}int _bM(out Vector3I _j,out Vector3I _u,int _ep){_j=_u=Vector3I.Zero;_cB=0;
+for(int _dt=0;_dt<_ep&&Budget;){if(_bK>=_a7.Count)return-1;var a=_a7[_bK];Vector3I f=_n[a.Side];if(!_bL){
+_a8=a.Cell+f;_cz=_n[(a.Side+2)%6];_cA=_n[(a.Side+4)%6];_do=Vector3I.Min(_f.Min,_B)-1;_dp=Vector3I.Max(_f.Max,_E)+1;_a9=_ba=-Clear;
+_bL=true;}if(!_a8.IsInsideInclusiveEnd(_do,_dp)){_j=a.Cell;_u=f;return 1;}_dt++;_cB++;if(_eq(_a8+_cz*_a9+_cA*_ba)){
+if(!_bI&&_N<0){_dj=_a8+_cz*_a9+_cA*_ba;_bI=true;}_bK++;_bL=false;continue;}if(++_ba>Clear)
+{_ba=-Clear;if(++_a9>Clear){_a9=-Clear;_a8+=f;}}}return 0;}void _d8(){if(_b>=0||_p>=0||!PoseFresh||_C!=0&&_C!=4)return;if(_ai>=0
+&&_du!=_X){int _q=_m;_ab();if(_H(_q))_bJ(_q);return;}if(_ai>=0){int _bb=_er();
+if(_bb==-2)return;int _O=_ai;_ai=_as=_N=_h=-1;_aM=false;if(_bb>=0){_J.Add(_O);
+_aL.Add(_O);_aH="NAJPIERW DOJSCIE DO "+_M(_a[_bb]);if(_aL.Contains(_bb)){_cu("zalezne dojscia");_aC++;
+_br="zalezne dojscia";return;}_bJ(_bb);return;}_dv(_O,_dw,_dx);return;}if(_h<0){if(_m<0){if(_L>=0)
+return;_ei();_aL.Clear();_J.Clear();int _q=_ac;_ac=-1;if(!_H(_q)||_i.ContainsKey(_q)){int n=0;while(_V<_z.Count
+&&(!_H(_z[_V])||_i.ContainsKey(_z[_V]))&&n++<96&&Budget)_V++;if(_V>=_z.Count){_p=-1;_b8=_i.Count;_b9=_dk();
+if(_ag>=0)_aH="BRAK DOSTEPNEGO ZADANIA / ZALEGLE "+_i.Count;return;}if(n>=96||!Budget)return;_q=_z[_V++];}_a[_q].S=Look(_a[_q]);
+if(!_H(_q)){Sort();return;}_ag=_a5(_q);_cn=_cv(_q);_bJ(_q);}int i=_em();if(i==-2)return;if(i<0){_aC++;
+_br=_M(_a[_m])+" / brak polaczenia";_cu("brak dostepnej podpory");return;}_a[i].S=Look(_a[i]);if(!_H(i)){_m=-1;
+Sort();return;}_cC(i);}Vector3I c,d;int _A=_bM(out c,out d);if(_A==0)return;if(_A>0){if(_a[_h].S==_c.Missing)_es(_h,c,d);
+else _dv(_h,c,d);}else{_aC++;if(_aC<4)_br+=(_aC>1?", ":"")+_M(_a[_h]);_J.Add(_h);
+if(_h!=_m)_bJ(_m);else _cu("brak dojscia z 6 stron");_h=-1;}}void _dv(int _O,Vector3I _j,Vector3I
+_u){_p=_O;_c0=_j;_c1=_u;_h=-1;_i.Remove(_O);_aJ.Remove(_O);_aH=_p!=_m?"PODPORA DLA "+_M(_a[_m]):_aL.Count>0?"ZACHOWUJE DOJSCIE DO WNETRZA":"";
+_m=-1;_b8=0;_b9="";}static bool _en(_x b,Vector3I d){return b.K.Type=="Drill"&&d==b.Front;}static bool _cD(_x b){return b.K.Type==
+"CameraBlock";}static int _cl(_x b){if(_cD(b))return 21;if(b.Max-b.Min!=new Vector3I(2))return 0;return b.K.Type=="LargeGatlingTurret"?b.K.Sub==""?31:23:b.K.Type
+=="LargeMissileTurret"&&b.K.Sub==""?23:0;}bool _eX(Vector3I c,int d,int _et){int k;for(int n=0;n<6;n++)if(n/2!=d/2&&_aT.TryGetValue(c+_n[d]+_n[n],out k)
+&&_a[k].S==_c.Missing&&(_et==2?_cx(_a[k]):_a[k].Max[d/2]>_a[k].Min[d/2]))return false;return true;}bool _cx(_x b){for(int j=0;j<b.Near.Length;
+j++){var s=_a[b.Near[j]].S;if(s!=_c.Missing&&s!=_c.Wrong)return true;}return false;}bool _eY(Vector3I c,int d,bool _eu){Vector3I f=_n[d],r=_n[(d+2)%6],
+u=_n[(d+4)%6],lo=_f.Min-1,hi=_f.Max+1;if(_eu){c+=f;if(_f.CubeExists(c))return false;}for(c+=f;c.IsInsideInclusiveEnd(lo,hi);c+=f)for(int i=-Clear;i<=
+Clear;i++)for(int j=-Clear;j<=Clear;j++)if(_f.CubeExists(c+r*i+u*j))return false;return true;}string _M(_x b){return b.K.Sub.Length>0?b.K.Sub:b.K.Type;}void
+_eb(){var sb=new StringBuilder("PROJEKTOR 2.2.1 / WARSTWY OD SRODKA");if(_aa.Length>0)sb.Append(": ").Append(_aa);sb.Append('\n');if(_F.Length>0)sb.Append(_F);
+else if(!_y)sb.Append("sprawdzam bloki...");else{int _bN=_a.Count-_a1,un=_bG,_dy=_b7;string _ev="terminal",_ew
+="sprawdz projekcje";sb.Append(_U>2?"LISTA NIE PASUJE, nie buduj":_bN==0?"lista wczytana, postaw pierwszy blok":!_Q?"sprawdzam liste...":_bN==_a.Count
+?(un>0?"WSZYSTKO STOI, sa niedospawane":"GOTOWE"):"LISTA OK");sb.Append("\nStoi ").Append(_bN).Append(" z ").Append(_a.Count).Append(", projektor: brakuje ").Append(_t.RemainingBlocks);
+sb.Append("\n").Append(_dg());if(un>0)sb.Append("\nNiedospawane: ").Append(un).Append(" (").Append(_ev).Append(')');if(_dy>0)sb.Append("\nINNY BLOK W TYM MIEJSCU: ").Append(_dy).Append(" (").Append(_ew).Append(')');
+if(_b>=0&&_U<3){var b=_a[_b];sb.Append("\nNastepny: ").Append(_M(b)).Append(", dojscie od ").Append(Side(_aE));for(int i=0;i<b.K.Part.Length;i++)
+sb.Append(i==0?"\n  ":", ").Append(_aB[b.K.Part[i]]).Append(' ').Append(b.K.Count[i]);}sb.Append("\nDron: ").Append(_d-_aD>10?"nie melduje pracy":Busy?"spawa "
++_M(_a[_b]):_C==4?"w doku":_C==0?(_b<0?"czeka na zlecenie":"ma zlecenie"):"leci");if(_i.Count>0)sb.Append("\nZALEGLE / PONOWIE: ").Append(_i.Count).Append("\n").Append(_dk());
+if(_bN<_a.Count)sb.Append("\nDo postawienia teraz: ").Append(_cZ).Append(" (projektor: ").Append(_t.BuildableBlocksCount).Append(')');}if(_bO.Length>0)
+sb.Append("\n").Append(_bO);string t=sb.ToString();_c8=t;_ex(t);}string Side(Vector3I d){var o=_t.Orientation;return d==Base6Directions.GetIntVector(o.Forward)
 ?"przodu projektora":d==-Base6Directions.GetIntVector(o.Forward)?"tylu projektora":d==Base6Directions.GetIntVector(o.Up)?"gory projektora":d==-Base6Directions.GetIntVector(o.Up)
-?"dolu projektora":d==Base6Directions.GetIntVector(o.Left)?"lewej projektora":"prawej projektora";}string _dp="";void _eo(string t){if(t==_dp||Me.SurfaceCount
-==0)return;_dp=t;var s=Me.GetSurface(0);s.ContentType=ContentType.TEXT_AND_IMAGE;s.Font="Debug";s.Alignment=TextAlignment.LEFT;s.TextPadding=2;var sb=new StringBuilder();
-int _a5=0;var _a6=t.Replace("\n"," \n ").Split(' ');for(int i=0;i<_a6.Length;i++){if(_a6[i]=="\n"){sb.Append('\n');_a5=0;continue;}if(_a5>0&&_a5+_a6[i].Length
->34){sb.Append("\n  ");_a5=2;}sb.Append(_a6[i]).Append(' ');_a5+=_a6[i].Length+1;}Vector2 m=s.MeasureStringInPixels(sb,"Debug",1),v=s.SurfaceSize*0.94f;s.FontSize
-=Math.Max(0.3f,Math.Min(2,Math.Min(v.X/Math.Max(1,m.X),v.Y/Math.Max(1,m.Y))));s.WriteText(sb);}bool _aA=true;string[]_bn;int _bI,_A,_cw
-=-1,_as,_a7;bool _br,_bJ;List<List<int>>_bK=new List<List<int>>();void _dS(){try{for(int n=0;n<ListRowsPerRun&&Budget&&_bI
-<_bn.Length;n++,_bI++){var f=_bn[_bI].Trim().Split('|');if(f[0].Length==0)continue;if(f[0]=="WDL1"||f[0]=="WDL2"||f[0]=="WDL3"){if(_A
-!=0||f.Length!=4)throw new Exception("naglowek");_bJ=f[0]=="WDL3";_br=f[0]=="WDL2";_Y=f[1];_bT=f[2]=="Large";_A=int.Parse(f[3]);if(_A
-<1||_A>30000||(f[2]!="Large"&&f[2]!="Small"))throw new Exception("rozmiar");}else if(_A==0||_cw>=0)throw new Exception("kolejnosc");else if(f[0]
-=="C")_aw=f[1].Split(',');else if(f[0]=="T"){var k=new _bh();int _dq=f[1].IndexOf('/');k.Type=f[1].Substring(0,_dq);k.Sub=f[1].Substring(_dq+1);k.Critical=int.Parse(f[3]);
+?"dolu projektora":d==Base6Directions.GetIntVector(o.Left)?"lewej projektora":"prawej projektora";}string _dz="";void _ex(string t){if(t==_dz||Me.SurfaceCount
+==0)return;_dz=t;var s=Me.GetSurface(0);s.ContentType=ContentType.TEXT_AND_IMAGE;s.Font="Debug";s.Alignment=TextAlignment.LEFT;s.TextPadding=2;var sb=new StringBuilder();
+int _bc=0;var _bd=t.Replace("\n"," \n ").Split(' ');for(int i=0;i<_bd.Length;i++){if(_bd[i]=="\n"){sb.Append('\n');_bc=0;continue;}if(_bc>0&&_bc+_bd[i].Length
+>34){sb.Append("\n  ");_bc=2;}sb.Append(_bd[i]).Append(' ');_bc+=_bd[i].Length+1;}Vector2 m=s.MeasureStringInPixels(sb,"Debug",1),v=s.SurfaceSize*0.94f;s.FontSize
+=Math.Max(0.3f,Math.Min(2,Math.Min(v.X/Math.Max(1,m.X),v.Y/Math.Max(1,m.Y))));s.WriteText(sb);}bool _aF=true;string[]_bu;int _bP,_D,_cE
+=-1,_at,_be;bool _by,_bQ;List<List<int>>_bR=new List<List<int>>();void _d1(){try{for(int n=0;n<ListRowsPerRun&&Budget&&_bP
+<_bu.Length;n++,_bP++){var f=_bu[_bP].Trim().Split('|');if(f[0].Length==0)continue;if(f[0]=="WDL1"||f[0]=="WDL2"||f[0]=="WDL3"){if(_D
+!=0||f.Length!=4)throw new Exception("naglowek");_bQ=f[0]=="WDL3";_by=f[0]=="WDL2";_aa=f[1];_b1=f[2]=="Large";_D=int.Parse(f[3]);if(_D
+<1||_D>30000||(f[2]!="Large"&&f[2]!="Small"))throw new Exception("rozmiar");}else if(_D==0||_cE>=0)throw new Exception("kolejnosc");else if(f[0]
+=="C")_aB=f[1].Split(',');else if(f[0]=="T"){var k=new _bo();int _dA=f[1].IndexOf('/');k.Type=f[1].Substring(0,_dA);k.Sub=f[1].Substring(_dA+1);k.Critical=int.Parse(f[3]);
 var r=f[2].Split(',');k.Part=new int[r.Length];k.Count=new int[r.Length];for(int j=0;j<r.Length;j++){var q=r[j].Split('*');k.Part[j]=int.Parse(q[0]);k.Count[j]=int.Parse(q[1]);
-if(k.Part[j]<0||k.Part[j]>=_aw.Length||k.Count[j]<=0)throw new Exception("komponent");}_bS.Add(k);}else if(f[0]=="B"){var q=f[1].Split(';');if(q.Length!=6)
-throw new Exception("wiersz bloku");if(_bJ){Vector3I p=(_a.Count==0?Vector3I.Zero:_a[_a.Count-1].P)+_cx(q[1]);if(q[4].Length!=1)throw new
-Exception("orientacja");int _bL=_aI(q[4]);if(_bL<0||_bL>=36)throw new Exception("orientacja");int[]_a8=_ep(q[5],_a.Count);
-_a.Add(new _u{K=_bS[_aI(q[0])],P=p,Lo=p+_cx(q[2]),Hi=p+_cx(q[3]),Near=_a8,Look=_n[_bL/6],Head=_n[_bL%6]});_bK.Add(new
-List<int>(_a8));}else{Vector3I p=_bs(q[1]);_a.Add(new _u{K=_bS[int.Parse(q[0])],P=p,Lo=_br&&q[2].Length==0?p:_bs(q[2]),Hi=_br&&q[3].Length
-==0?p:_bs(q[3]),Near=_c0(q[5]),Look=_cZ(q[4],0),Head=_cZ(q[4],1)});}if(_a.Count>_A)throw new Exception("za duzo blokow");}else if(f[0]=="O"){var q=f[1].Split(';');
-var b=_a[int.Parse(q[0])];if(b.Turn>=0)throw new Exception("powtorzony plan");b.Turn=_bU++;b.PlanCell=_bs(q[1]);int d=Array.IndexOf(_cS,q[2]);if(d
-<0)throw new Exception("kierunek planu");b.PlanDir=_n[d];}else if(f[0]=="E")_cw=int.Parse(f[1]);else throw new Exception("nieznany wiersz");}if(_bI<_bn.Length)
-return;if(_A==0||_cw!=_A||_a.Count!=_A)throw new Exception("lista ucieta: "+_a.Count+"/"+_A);if(_bU!=0&&_bU!=
-_A)throw new Exception("plan niepelny");for(int n=0;n<ListRowsPerRun&&Budget&&_as<_a.Count;n++,_as++){var b=_a[_as];if(Vector3I.Min(b.Lo,
-b.Hi)!=b.Lo||Vector3I.Dot(b.Look,b.Head)!=0)throw new Exception("geometria");for(int j=0;j<b.Near.Length;j++){int _a9=b.Near[j];if(_a9<0||_a9>=
-_A||_a9==_as)throw new Exception("sasiad");if(_bJ){if(_a9<=_as)throw new Exception("kierunek polaczenia");_bK[_a9].Add(_as);
-}}}if(_as<_a.Count)return;if(_bJ){for(int n=0;n<ListRowsPerRun&&Budget&&_a7<_a.Count;n++,_a7++){var _a8=_bK[_a7];
-_a8.Sort();_a[_a7].Near=_a8.ToArray();}if(_a7<_a.Count)return;_bK.Clear();}_aA=false;_aU=_a.Count;var a=(Storage
-??"").Split('|');if(a.Length==7&&a[0]=="SEAI2"&&a[1]==_Y+_a.Count){_cV(a[2],_P,1);_cV(a[3],_ao,6);int.TryParse(a[4],out _an);long.TryParse(a[5],out
-_G);long.TryParse(a[6],out _T);}}catch(Exception e){_aA=false;_cN="LISTA USZKODZONA: "+e.Message;}}int _aI(string _g){if(_g.Length==0)
-return 0;bool _cy=_g[0]=='-';int _x=0;if(_cy&&_g.Length==1)throw new Exception("liczba");for(int i=_cy?1:0;i<_g.Length;i++){char c=_g[i];
-int _cz=c>='0'&&c<='9'?c-'0':c>='a'&&c<='z'?c-'a'+10:-1;if(_cz<0||_x>(int.MaxValue-_cz)/36)throw new Exception("liczba");_x=_x*36+_cz;}return
-_cy?-_x:_x;}Vector3I _cx(string _g){if(_g.Length==0)return Vector3I.Zero;var _ah=_g.Split(',');if(_ah.Length!=3)throw new Exception("wektor");
-return new Vector3I(_aI(_ah[0]),_aI(_ah[1]),_aI(_ah[2]));}int[]_ep(string _g,int _cA){if(_g.Length==0)return new int[0];var _ah
-=_g.Split(',');var _x=new int[_ah.Length];for(int i=0;i<_ah.Length;i++){int _cB=_aI(_ah[i]);if(_cB<=0||_cB>=_A-_cA)throw new Exception("polaczenie");
-_cA+=_cB;_x[i]=_cA;}return _x;}int _I=-1;int _aU,_bz;bool _b9;Vector3I _ab,_ac,_ad,
-_aS,_bu,_bv;Dictionary<Vector3I,List<int>>_ba=new Dictionary<Vector3I,List<int>>();Vector3I[]_bM,_bN;bool[]_at;
-HashSet<int>_dr=new HashSet<int>(),_aG=new HashSet<int>();List<int>_bb=new List<int>();int _ag=-1,_ai,_ar=-1,_L=-1,
-_V,_dk;bool _bO,_aH;Vector3I _dm,_dn;Vector3I _eq(Vector3I c,int _er){c[_er]=int.MinValue;return c;
-}void _d5(Vector3I c,int i){for(int a=0;a<3;a++){Vector3I _ds=_eq(c,a);List<int>_k;if(!_ba.TryGetValue(_ds,out _k)){_k=new List<int>();
-_ba.Add(_ds,_k);}if(_k.Count==0||_k[_k.Count-1]!=i)_k.Add(i);}}void _d4(){_bq();_ba.Clear();_bM=new Vector3I[_a.Count];
-_bN=new Vector3I[_a.Count];_at=new bool[_a.Count];_Z();}void _Z(){_ag=_ar=_L=_h=_m=-1;
-_aH=false;_aG.Clear();_H.Clear();}bool _dt(_u b,Vector3I _j,Vector3I _s){int a=_s.X!=0?0:_s.Y!=0?1:2,r=(a+1)%3,u=(a+2)%3;
-return _j[r]>=b.Min[r]-Clear&&_j[r]<=b.Max[r]+Clear&&_j[u]>=b.Min[u]-Clear&&_j[u]<=b.Max[u]+Clear&&(_s[a]>0?b.Max[a]>_j[a]:b.Min[a]<_j[a]);}void _c3(int
-i){if(_at==null)return;_V++;_at[i]=false;var b=_a[i];for(int a=0;a<3;a++){int r=(a+1)%3,u=(a+2)%3;Vector3I v=Vector3I.Zero;v[a]=int.MinValue;
-for(v[r]=b.Min[r]-Clear;v[r]<=b.Max[r]+Clear;v[r]++)for(v[u]=b.Min[u]-Clear;v[u]<=b.Max[u]+Clear;v[u]++){List<int>_k;if(!_ba.TryGetValue(v,out _k))
-continue;for(int j=0;j<_k.Count;j++){int k=_k[j];if(_at[k]&&_dt(b,_bM[k],_bN[k]))_at[k]=false;if(b.S==_c.Missing)for(int
-d=0;d<6;d++)_ao.Remove(k*6+d);}}}}void _ej(int _M,Vector3I _j,Vector3I _s){_ag=_M;_dm=_j;_dn=_s;_ai=0;_ar=-1;
-_dk=_V;_dr.Clear();_bb.Clear();var b=_a[_M];for(int a=0;a<3;a++){int r=(a+1)%3,u=(a+2)%3;Vector3I v=Vector3I.Zero;
-v[a]=int.MinValue;for(v[r]=b.Min[r]-Clear;v[r]<=b.Max[r]+Clear;v[r]++)for(v[u]=b.Min[u]-Clear;v[u]<=b.Max[u]+Clear;v[u]++){List<int>_k;if(!_ba.TryGetValue(v,out
-_k))continue;for(int j=0;j<_k.Count;j++){int k=_k[j];if(k!=_M&&_E(k)&&_dr.Add(k))_bb.Add(k);}}}}bool _eh(Vector3I c){if(_L>=0
-&&c.IsInsideInclusiveEnd(_a[_L].Min,_a[_L].Max))return true;return _f.CubeExists(c);}int _ei(){int _cC=0;while(_ai<_bb.Count
-&&Budget&&_cC<CorridorCellsPerRun){int i=_bb[_ai];if(!_E(i)){_ai++;continue;}if(_ar<0){if(_at[i]&&!_dt(_a[_ag],_bM[i],_bN[i]))
-{_ai++;continue;}_ar=i;_bO=false;_L=_ag;_aH=true;_cu(i);}Vector3I _j,_s;int _x=_bF(out
-_j,out _s,CorridorCellsPerRun-_cC);_cC+=_ct;if(_x==0)return-2;if(_x>0){_at[i]=true;_bM[i]=_j;_bN[i]=_s;if(_bO)
-{_L=-1;_aH=false;return i;}_ai++;_ar=-1;}else if(!_bO){_bO=true;_L=-1;_cu(i);}else{
-_ai++;_ar=-1;}}_L=-1;_aH=false;return _ai<_bb.Count?-2:-1;}const string _bc="[SEAI GPS BEGIN]",_bd="[SEAI GPS END]";
-bool _bp;double _du;string _bH="";void _d1(){if(_bp||_e>=_du)_es();}string _dQ(string _g){_g=_g??"";
-int a=_g.IndexOf(_bc,StringComparison.Ordinal);if(a<0)return _g;int b=_g.IndexOf(_bd,a+_bc.Length,StringComparison.Ordinal);if(b<0)return _g;
-return _g.Remove(a,b+_bd.Length-a);}void _dv(StringBuilder sb,string _et,Vector3D _j){Vector3D p=Vector3D.Transform(_j*_f.GridSize,_f.WorldMatrix);
-var _cD=System.Globalization.CultureInfo.InvariantCulture;sb.Append("GPS:SEAI ").Append(_et).Append(':').Append(p.X.ToString("0.00",_cD)).Append(':').Append(p.Y.ToString("0.00",_cD)).Append(':')
-.Append(p.Z.ToString("0.00",_cD)).Append(":\n");}void _es(){if(_f==null||!_v||_I>=0)return;_du=_e+5;var sb=new StringBuilder(_bc+"\nGPS zaleglych blokow / pozycja w chwili eksportu.\nCEL = brakujacy/niedokonczony blok. PRZESZKODA = zajeta komorka na najblizszym sprawdzonym podejsciu.\nTo wskazanie miejsca, nie lista wszystkich blokow do usuniecia.\nSkopiuj linie GPS do Terminal > GPS > Nowy ze schowka; Pokaz na HUD.\n");
-int n=0;bool _dw=_i.Count>0&&_aF!=_V;foreach(var _Q in _i){if(_aF!=_V)break;int i=_Q.Key;
-if(!_E(i))continue;Vector3I _aJ;bool _dx=_aE.TryGetValue(i,out _aJ);if(_dx&&!_f.CubeExists(_aJ)){_dw=true;
-continue;}if(n++>=8){n=8;sb.Append("Pierwsze 8 zaleglych. Po odslonieciu powtorz gps.\n");break;}var b=_a[i];sb.Append('#').Append(i).Append(" WARSTWA ").Append(_aY(i)+1).Append(' ').Append(_K(b)).Append(" / ").Append(_Q.Value).Append('\n');
-_dv(sb,"B"+i+" CEL",((Vector3D)b.Min+(Vector3D)b.Max)*0.5);if(_dx)_dv(sb,"B"+i+" PRZESZKODA",_aJ);}if(_dw)sb.Append("Geometria zmieniona: nieaktualne wskazania usuniete, trwa ponowna ocena dojscia.\n");
-else if(n==0)sb.Append("Brak aktualnych zablokowanych celow. Stare wspolrzedne wyczyszczone.\n");sb.Append(_bd);string _aj=Me.CustomData??"";int a=_aj.IndexOf(_bc,StringComparison.Ordinal),
-z=a<0?-1:_aj.IndexOf(_bd,a+_bc.Length,StringComparison.Ordinal);if(a>=0&&z<0){_bH="GPS: napraw niezamknieta sekcje GPS w Custom Data";_bp=false;
-return;}string _dy=a>=0?_aj.Substring(0,a)+sb+_aj.Substring(z+_bd.Length):_aj+(_aj.EndsWith("\n")||_aj.Length==0?"":"\n")+sb;if(_dy!=_aj)
-Me.CustomData=_dy;_bH="GPS AUTO: "+n+" celow w Custom Data tego PB / gps = odswiez teraz";_bp=false;}List<IMyCockpit>_aK=new List<IMyCockpit>();
-List<IMyBatteryBlock>_cE=new List<IMyBatteryBlock>();List<int>_au=new List<int>();IMyCockpit _W;double _dz=-99,_dA=-99;string _aQ="";
-static Color _N=new Color(225,240,245),_ak=new Color(45,215,240),_be=new Color(65,235,150),_y=new Color(255,195,55),_dB=new Color(255,85,70),_X=new
-Color(125,155,175),_cF=new Color(5,12,20),_cG=new Color(28,55,72);bool _cH(IMyTerminalBlock b){return b!=null&&!b.Closed&&b.CubeGrid==Me.CubeGrid;}bool _bP(IMyCockpit
-c){var p=c as IMyTextSurfaceProvider;return _cH(c)&&c.IsFunctional&&p!=null&&p.SurfaceCount>0;}void _eu(){_dA=_e;GridTerminalSystem.GetBlocksOfType(_aK,c=>_bP(c));
-GridTerminalSystem.GetBlocksOfType(_cE,b=>_cH(b));IMyCockpit _dC=null;int _cI=0;for(int i=0;i<_aK.Count;i++)if((_aK[i].CustomName??"").IndexOf(CockpitTag,StringComparison.OrdinalIgnoreCase)>=0)
-{_dC=_aK[i];_cI++;}if(_cI==1)_W=_dC;else if(_cI>1)_W=null;else if(!_bP(_W))_W=_aK.Count==1?_aK[0]:null;_aQ=_W==null?"LCD: nazwij jeden kokpit "+CockpitTag:"";
-}void _b8(){if(!CockpitDisplays||_e-_dz<1||Runtime.CurrentInstructionCount>Runtime.MaxInstructionCount*0.65)return;_dz=_e;try{if(_e-_dA>=10
-||_W!=null&&!_bP(_W))_eu();if(!_bP(_W))return;_ev();_bf(ScreenBuild,0);_bf(ScreenDrone,1);_bf(ScreenGps,2);
-_bf(ScreenParts,3);_bf(ScreenPower,4);_aQ="";}catch(Exception){_aQ="LCD: blad rysowania; budowa dziala dalej";}}bool HudRadio{get{return _G!=0
-&&_e-_aW<3;}}bool HudReady{get{return!_aA&&_I<0&&_v&&_C.Length==0;}}string _dD(){if(_aA)return"WCZYTUJE BLUEPRINT";if(_I>=0)
-return"USTAWIAM LISTE";if(_C.Length>0)return _C;if(!_v)return"SPRAWDZAM BLOKI";if(_R>2)return"LISTA NIE PASUJE";if(!_O&&!_bj)return"POROWNUJE Z PROJEKTOREM";
-if(_d>=0)return"ZADANIE #"+_d;return _i.Count>0?"ZALEGLE: "+_i.Count+" / PONOWIE":"OCZEKIWANIE NA ZLECENIE";}string _ew(){if(!HudRadio)
-return"BRAK SYGNALU";switch(_U){case-1:return"AUTOMAT STOP";case 0:return _d>=0?"LOT DO BLOKU":"CZEKA NA BLOK";case 1:return"PODEJSCIE";case 2:return"SPAWANIE";
-case 3:return"WYCOFANIE";case 4:return"W DOKU";default:return"LOT / OBSLUGA DOKU";}}void _ev(){_au.Clear();if(!HudReady||_f==null||_aF!=_V)
-return;foreach(var _Q in _i){int i=_Q.Key;if(!_E(i))continue;Vector3I _aJ;if(_aE.TryGetValue(i,out _aJ)&&!_f.CubeExists(_aJ))
-continue;_au.Add(i);if(_au.Count>=8)break;}}void _bf(int _cJ,int _t){var p=_W as IMyTextSurfaceProvider;if(p==null||_cJ<0||_cJ>=p.SurfaceCount)
-return;var s=p.GetSurface(_cJ);if(s==null)return;s.ContentType=ContentType.SCRIPT;s.Script="";s.ScriptBackgroundColor=_cF;var v=new RectangleF((s.TextureSize-s.SurfaceSize)/2,s.SurfaceSize);
-using(var f=s.DrawFrame()){f.Add(new MySprite());_aL(f,v,0.5f,0.5f,1,1,_cF);_aL(f,v,0.5f,0.012f,0.94f,0.012f,_t==2?_y:_ak);string _ex=_t==0?"KONTROLA BUDOWY":_t==1?"SPAWARKA":_t==2?"ZALEGLE / GPS":_t==3?"BLOK / MATERIALY":"ENERGIA STACJI";
-_dE(f,v,_t,0.07f,0.07f,0.075f,_t==2?_y:_ak);_b(f,s,v,_ex,0.07f,0.075f,_t==2?_y:_ak,true);for(int i=0;i<3;i++)_aL(f,v,0.90f+i*0.025f,0.09f-i*0.012f,0.016f,0.025f+i*0.024f,HudRadio?_be:_cG);
-if(!HudRadio)_dF(f,s,"X",v.X+v.Width*0.93f,v.Y+v.Height*0.07f,v.Width*0.09f,v.Height*0.09f,_dB,TextAlignment.CENTER);_aL(f,v,0.5f,0.135f,0.92f,0.003f,_cG);
-if(_t==0)_ey(f,s,v);else if(_t==1)_ez(f,s,v);else if(_t==2)_eA(f,s,v);else if(_t==3)_eB(f,s,v);else _eC(f,s,v);}}void _ey(MySpriteDrawFrame
-f,IMyTextSurface s,RectangleF v){_b(f,s,v,_Y.Length>0?_Y:"BLUEPRINT",0.20f,0.07f,_X);if(!HudReady){_b(f,s,v,"...",0.40f,0.24f,_y);_b(f,s,v,_dD(),0.65f,0.11f,_y);
-return;}int _bQ=_a.Count,_dG=Math.Max(0,_bQ-_aU);double _dH=_bQ>0?(double)_dG/_bQ:0;_b(f,s,v,(_dH*100).ToString("0.0")+"%",0.37f,0.24f,_ak);
-_aL(f,v,0.5f,0.535f,0.90f,0.035f,_cG);float _cK=(float)MathHelper.Clamp(_dH,0,1)*0.90f;if(_cK>0)_aL(f,v,0.05f+_cK/2,0.535f,_cK,0.035f,_ak);_b(f,s,v,"STOI "+_dG+" / "+_bQ+" BLOKOW",0.64f,0.10f,_N);
-int _eD=_B[_o]-_z[_o]+1;_b(f,s,v,_ae<0?"WARSTWA: --":"WARSTWA "+(_ae+1)+" / "+_eD,0.77f,0.10f,_N);_b(f,s,v,_dD(),0.91f,0.08f,_R>2?_dB:_y);
-}void _ez(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v){_b(f,s,v,_ew(),0.27f,0.15f,HudRadio?_be:_y);_b(f,s,v,HudRadio?_eE(Vector3D.Distance(_cb,Me.GetPosition())):"--",0.48f,0.20f,_N);
-_b(f,s,v,"OD STANOWISKA",0.62f,0.075f,_X);_b(f,s,v,_G==0?"BRAK ZGLOSZENIA":"OSTATNI SYGNAL "+Math.Max(0,_e-_aW).ToString("0.0")+" s",0.76f,0.085f,_N);
-_b(f,s,v,_d>=0?"PRZYDZIELONY BLOK #"+_d:"CZEKA NA ZADANIE",0.91f,0.09f,_ak);}void _eA(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v){if(_au.Count==0)
-{bool _cL=_i.Count>0;_b(f,s,v,_cL?"OCENA":"BRAK",0.40f,0.21f,_cL?_y:_be);_b(f,s,v,!HudReady?"CZEKAM NA SKAN":_cL?"PONOWNE SPRAWDZANIE DOJSCIA":"ZABLOKOWANYCH CELOW",0.61f,0.09f,_N);
-_b(f,s,v,"GPS W CUSTOM DATA PB",0.88f,0.075f,_X);return;}int _t=(int)(_e/8)%_au.Count,i=_au[_t];var b=_a[i];_b(f,s,v,_i.Count+" ZALEGLE",0.22f,0.10f,_y);
-_dE(f,v,2,0.5f,0.37f,0.15f,_y);_b(f,s,v,"B"+i,0.56f,0.23f,_N);_b(f,s,v,_dI(_K(b)),0.72f,0.09f,_X);_b(f,s,v,"GPS W PB / "+(_t+1)+" z "+_au.Count,0.90f,0.10f,_y);
-}void _eB(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v){int id=_d>=0?_d:_p;if(!HudReady||id<0||id>=_a.Count){_b(f,s,v,"BRAK",0.40f,0.18f,_X);
-_b(f,s,v,"AKTUALNEGO ZLECENIA",0.58f,0.075f,_N);_b(f,s,v,"NIEDOSPAWANE URZADZENIA",0.78f,0.06f,_X);_b(f,s,v,HudReady?_bz.ToString():"--",0.9f,0.14f,_y);
-return;}var b=_a[id];_b(f,s,v,"BLOK #"+id,0.22f,0.11f,_ak);_b(f,s,v,_dI(_K(b)),0.34f,0.075f,_N);int _dJ=Math.Max(1,(b.K.Part.Length+2)/3),
-pg=(int)(_e/6)%_dJ;for(int r=0;r<3;r++){int k=pg*3+r;if(k>=b.K.Part.Length)break;_b(f,s,v,_aw[b.K.Part[k]],0.46f+r*0.14f,0.065f,_X);_b(f,s,v,b.K.Count[k].ToString()+" szt.",0.52f+r*0.14f,0.07f,_N);
-}_b(f,s,v,"RECEPTURA / "+(pg+1)+" z "+_dJ,0.92f,0.065f,_ak);}void _eC(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v){double _bR=0,_al=0,_dK=0,_dL=0;
-for(int i=0;i<_cE.Count;i++){var b=_cE[i];if(!_cH(b)||!b.IsFunctional)continue;_bR+=b.CurrentStoredPower;_al+=b.MaxStoredPower;_dK+=b.CurrentInput;
-_dL+=b.CurrentOutput;}Color c=_al>0&&_bR/_al<0.20?_y:_be;_b(f,s,v,_al>0?(_bR/_al*100).ToString("0.0")+"%":"BRAK BATERII",0.31f,0.21f,_al>0?c:_X);
-_b(f,s,v,_al>0?_bR.ToString("0.00")+" / "+_al.ToString("0.00")+" MWh":"MOZLIWE ZASILANIE ZEWN.",0.48f,0.085f,_N);_b(f,s,v,"IN "+_dM(_dK)+" / OUT "+_dM(_dL),0.63f,0.085f,_N);
-bool on=_r!=null&&!_r.Closed&&_r.IsWorking;_b(f,s,v,"PROJEKTOR: "+(on?"PRACUJE":"NIE PRACUJE"),0.78f,0.085f,on?_be:_y);_b(f,s,v,"BATERIE GRIDA STANOWISKA",0.92f,0.065f,_X);
-}string _dI(string s){return s.Replace("ArmorBlock","Pancerz").Replace("ArmorSlope","Pancerz skos").Replace("LargeBlock","").Replace("SmallBlock","").Replace("Large","").Replace("Conveyor","Conveyor ");
-}string _eE(double d){return d>=1000?(d/1000).ToString("0.00")+" km":d.ToString("0.0")+" m";}string _dM(double p){return p>=1?p.ToString("0.00")+" MW":(p*1000).ToString("0")+" kW";
-}void _aL(MySpriteDrawFrame f,RectangleF v,float x,float y,float w,float h,Color c){f.Add(new MySprite(SpriteType.TEXTURE,"SquareSimple",new Vector2(v.X+v.Width*x,v.Y+v.Height*y),new
-Vector2(v.Width*w,v.Height*h),c));}void _b(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v,string _g,float y,float _eF,Color c,bool _cM=false){_dF(f,s,_g,v.X+v.Width*(_cM?0.13f:0.5f),v.Y+v.Height*y,v.Width*(_cM?0.70f:0.92f),v.Height*_eF,c,_cM?TextAlignment.LEFT:TextAlignment.CENTER);
-}void _dF(MySpriteDrawFrame f,IMyTextSurface s,string _g,float x,float y,float w,float h,Color c,TextAlignment _eG){Vector2 _av=s.MeasureStringInPixels(new
-StringBuilder(_g),"White",1);if(_av.X<=0||_av.Y<=0||w<=0||h<=0)return;float _dN=Math.Min(w/_av.X,h/_av.Y);f.Add(new MySprite(SpriteType.TEXT,_g,new Vector2(x,y-_av.Y*_dN/2),null,c,"White",_eG,_dN));
-}void _F(MySpriteDrawFrame f,string _eH,float x,float y,float w,float h,Color c,float _eI=0){f.Add(new MySprite(SpriteType.TEXTURE,_eH,new Vector2(x,y),new
-Vector2(w,h),c,null,TextAlignment.CENTER,_eI));}void _dE(MySpriteDrawFrame f,RectangleF v,int _bg,float cx,float cy,float _av,Color c){float x=v.X+v.Width*cx,y=v.Y+v.Height*cy,d=Math.Min(v.Width,v.Height)*_av;
-if(_bg==0||_bg==3){int n=_bg==0?3:2;for(int a=0;a<n;a++)for(int b=0;b<n;b++)_F(f,"SquareSimple",x+(a-(n-1)*0.5f)*d/n,y+(b-(n-1)*0.5f)*d/n,d/n*0.72f,d/n*0.72f,c);
-}else if(_bg==1){_F(f,"SquareSimple",x,y,d*0.22f,d*0.85f,c,0.65f);_F(f,"CircleHollow",x+d*0.25f,y-d*0.32f,d*0.45f,d*0.45f,c);_F(f,"SquareSimple",x-d*0.25f,y+d*0.32f,d*0.4f,d*0.24f,c,0.65f);
-}else if(_bg==2){_F(f,"CircleHollow",x,y,d*0.75f,d*0.75f,c);_F(f,"SquareSimple",x,y,d*0.18f,d*0.18f,c);for(int a=-1;a<=1;a+=2){_F(f,"SquareSimple",x+a*d*0.47f,y,d*0.25f,d*0.09f,c);
-_F(f,"SquareSimple",x,y+a*d*0.47f,d*0.09f,d*0.25f,c);}}else{_F(f,"SquareSimple",x,y,d,d*0.65f,c);_F(f,"SquareSimple",x,y,d*0.78f,d*0.43f,_cF);_F(f,"SquareSimple",x+d*0.57f,y,d*0.14f,d*0.28f,c);
-_F(f,"SquareSimple",x-d*0.12f,y,d*0.5f,d*0.28f,c);}}const string _dP=@"WDL3|MAS_MobileBase v_1_0|Large|2319
+if(k.Part[j]<0||k.Part[j]>=_aB.Length||k.Count[j]<=0)throw new Exception("komponent");}_b0.Add(k);}else if(f[0]=="B"){var q=f[1].Split(';');if(q.Length!=6)
+throw new Exception("wiersz bloku");if(_bQ){Vector3I p=(_a.Count==0?Vector3I.Zero:_a[_a.Count-1].P)+_cF(q[1]);if(q[4].Length!=1)throw new
+Exception("orientacja");int _bS=_aN(q[4]);if(_bS<0||_bS>=36)throw new Exception("orientacja");int[]_bf=_ey(q[5],_a.Count);
+_a.Add(new _x{K=_b0[_aN(q[0])],P=p,Lo=p+_cF(q[2]),Hi=p+_cF(q[3]),Near=_bf,Look=_n[_bS/6],Head=_n[_bS%6]});_bR.Add(new
+List<int>(_bf));}else{Vector3I p=_bz(q[1]);_a.Add(new _x{K=_b0[int.Parse(q[0])],P=p,Lo=_by&&q[2].Length==0?p:_bz(q[2]),Hi=_by&&q[3].Length
+==0?p:_bz(q[3]),Near=_da(q[5]),Look=_c9(q[4],0),Head=_c9(q[4],1)});}if(_a.Count>_D)throw new Exception("za duzo blokow");}else if(f[0]=="O"){var q=f[1].Split(';');
+var b=_a[int.Parse(q[0])];if(b.Turn>=0)throw new Exception("powtorzony plan");b.Turn=_b2++;b.PlanCell=_bz(q[1]);int d=Array.IndexOf(_c2,q[2]);if(d
+<0)throw new Exception("kierunek planu");b.PlanDir=_n[d];}else if(f[0]=="E")_cE=int.Parse(f[1]);else throw new Exception("nieznany wiersz");}if(_bP<_bu.Length)
+return;if(_D==0||_cE!=_D||_a.Count!=_D)throw new Exception("lista ucieta: "+_a.Count+"/"+_D);if(_b2!=0&&_b2!=
+_D)throw new Exception("plan niepelny");for(int n=0;n<ListRowsPerRun&&Budget&&_at<_a.Count;n++,_at++){var b=_a[_at];if(Vector3I.Min(b.Lo,
+b.Hi)!=b.Lo||Vector3I.Dot(b.Look,b.Head)!=0)throw new Exception("geometria");for(int j=0;j<b.Near.Length;j++){int _bg=b.Near[j];if(_bg<0||_bg>=
+_D||_bg==_at)throw new Exception("sasiad");if(_bQ){if(_bg<=_at)throw new Exception("kierunek polaczenia");_bR[_bg].Add(_at);
+}}}if(_at<_a.Count)return;if(_bQ){for(int n=0;n<ListRowsPerRun&&Budget&&_be<_a.Count;n++,_be++){var _bf=_bR[_be];
+_bf.Sort();_a[_be].Near=_bf.ToArray();}if(_be<_a.Count)return;_bR.Clear();}_aF=false;_a1=_a.Count;var a=(Storage
+??"").Split('|');if(a.Length==7&&a[0]=="SEAI2"&&a[1]==_aa+_a.Count){_c5(a[2],_R,1);_c5(a[3],_ap,6);int.TryParse(a[4],out _ao);long.TryParse(a[5],out
+_I);long.TryParse(a[6],out _W);}}catch(Exception e){_aF=false;_cX="LISTA USZKODZONA: "+e.Message;}}int _aN(string _g){if(_g.Length==0)
+return 0;bool _cG=_g[0]=='-';int _A=0;if(_cG&&_g.Length==1)throw new Exception("liczba");for(int i=_cG?1:0;i<_g.Length;i++){char c=_g[i];
+int _cH=c>='0'&&c<='9'?c-'0':c>='a'&&c<='z'?c-'a'+10:-1;if(_cH<0||_A>(int.MaxValue-_cH)/36)throw new Exception("liczba");_A=_A*36+_cH;}return
+_cG?-_A:_A;}Vector3I _cF(string _g){if(_g.Length==0)return Vector3I.Zero;var _aj=_g.Split(',');if(_aj.Length!=3)throw new Exception("wektor");
+return new Vector3I(_aN(_aj[0]),_aN(_aj[1]),_aN(_aj[2]));}int[]_ey(string _g,int _au){if(_g.Length==0)return new int[0];var _aj
+=_g.Split(',');var _A=new int[_aj.Length];for(int i=0;i<_aj.Length;i++){int _cI=_aN(_aj[i]);if(_cI<=0||_cI>=_D-_au)throw new Exception("polaczenie");
+_au+=_cI;_A[i]=_au;}return _A;}int _K=-1;int _a1,_bG;bool _ch;Vector3I _ad,_ae,_af,
+_aZ,_bB,_bC;Dictionary<Vector3I,List<int>>_bh=new Dictionary<Vector3I,List<int>>();Vector3I[]_bT,_bU;bool[]_av;
+HashSet<int>_dB=new HashSet<int>(),_aL=new HashSet<int>();List<int>_bi=new List<int>();int _ai=-1,_ak,_as=-1,_N=-1,
+_X,_du;bool _bV,_aM;Vector3I _dw,_dx;Vector3I _ez(Vector3I c,int _eA){c[_eA]=int.MinValue;return c;
+}void _ee(Vector3I c,int i){for(int a=0;a<3;a++){Vector3I _dC=_ez(c,a);List<int>_k;if(!_bh.TryGetValue(_dC,out _k)){_k=new List<int>();
+_bh.Add(_dC,_k);}if(_k.Count==0||_k[_k.Count-1]!=i)_k.Add(i);}}void _ed(){_bx();_bh.Clear();_bT=new Vector3I[_a.Count];
+_bU=new Vector3I[_a.Count];_av=new bool[_a.Count];_ab();}void _ab(){_ai=_as=_N=_h=_m=-1;
+_aM=false;_aL.Clear();_J.Clear();}bool _dD(_x b,Vector3I _j,Vector3I _u){int a=_u.X!=0?0:_u.Y!=0?1:2,r=(a+1)%3,u=(a+2)%3;
+return _j[r]>=b.Min[r]-Clear&&_j[r]<=b.Max[r]+Clear&&_j[u]>=b.Min[u]-Clear&&_j[u]<=b.Max[u]+Clear&&(_u[a]>0?b.Max[a]>_j[a]:b.Min[a]<_j[a]);}void _dd(int
+i){if(_av==null)return;_X++;_av[i]=false;var b=_a[i];for(int a=0;a<3;a++){int r=(a+1)%3,u=(a+2)%3;Vector3I v=Vector3I.Zero;v[a]=int.MinValue;
+for(v[r]=b.Min[r]-Clear;v[r]<=b.Max[r]+Clear;v[r]++)for(v[u]=b.Min[u]-Clear;v[u]<=b.Max[u]+Clear;v[u]++){List<int>_k;if(!_bh.TryGetValue(v,out _k))
+continue;for(int j=0;j<_k.Count;j++){int k=_k[j];if(_av[k]&&_dD(b,_bT[k],_bU[k]))_av[k]=false;if(b.S==_c.Missing)for(int
+d=0;d<6;d++)_ap.Remove(k*6+d);}}}}void _es(int _O,Vector3I _j,Vector3I _u){_ai=_O;_dw=_j;_dx=_u;_ak=0;_as=-1;
+_du=_X;_dB.Clear();_bi.Clear();var b=_a[_O];for(int a=0;a<3;a++){int r=(a+1)%3,u=(a+2)%3;Vector3I v=Vector3I.Zero;
+v[a]=int.MinValue;for(v[r]=b.Min[r]-Clear;v[r]<=b.Max[r]+Clear;v[r]++)for(v[u]=b.Min[u]-Clear;v[u]<=b.Max[u]+Clear;v[u]++){List<int>_k;if(!_bh.TryGetValue(v,out
+_k))continue;for(int j=0;j<_k.Count;j++){int k=_k[j];if(k!=_O&&_H(k)&&_dB.Add(k))_bi.Add(k);}}}}bool _eq(Vector3I c){if(_N>=0
+&&c.IsInsideInclusiveEnd(_a[_N].Min,_a[_N].Max))return true;return _f.CubeExists(c);}int _er(){int _cJ=0;while(_ak<_bi.Count
+&&Budget&&_cJ<CorridorCellsPerRun){int i=_bi[_ak];if(!_H(i)){_ak++;continue;}if(_as<0){if(_av[i]&&!_dD(_a[_ai],_bT[i],_bU[i]))
+{_ak++;continue;}_as=i;_bV=false;_N=_ai;_aM=true;_cC(i);}Vector3I _j,_u;int _A=_bM(out
+_j,out _u,CorridorCellsPerRun-_cJ);_cJ+=_cB;if(_A==0)return-2;if(_A>0){_av[i]=true;_bT[i]=_j;_bU[i]=_u;if(_bV)
+{_N=-1;_aM=false;return i;}_ak++;_as=-1;}else if(!_bV){_bV=true;_N=-1;_cC(i);}else{
+_ak++;_as=-1;}}_N=-1;_aM=false;return _ak<_bi.Count?-2:-1;}const string _bj="[SEAI GPS BEGIN]",_bk="[SEAI GPS END]";
+bool _bw;double _dE;string _bO="";void _ea(){if(_bw||_d>=_dE)_eB();}string _dZ(string _g){_g=_g??"";
+int a=_g.IndexOf(_bj,StringComparison.Ordinal);if(a<0)return _g;int b=_g.IndexOf(_bk,a+_bj.Length,StringComparison.Ordinal);if(b<0)return _g;
+return _g.Remove(a,b+_bk.Length-a);}void _dF(StringBuilder sb,string _aw,Vector3D _j){Vector3D p=Vector3D.Transform(_j*_f.GridSize,_f.WorldMatrix);
+var _cK=System.Globalization.CultureInfo.InvariantCulture;sb.Append("GPS:SEAI ").Append(_aw).Append(':').Append(p.X.ToString("0.00",_cK)).Append(':').Append(p.Y.ToString("0.00",_cK)).Append(':')
+.Append(p.Z.ToString("0.00",_cK)).Append(":\n");}void _eB(){if(_f==null||!_y||_K>=0)return;_dE=_d+5;var sb=new StringBuilder(_bj+"\nGPS zaleglych blokow / pozycja w chwili eksportu.\nCEL = brakujacy/niedokonczony blok. PRZESZKODA = zajeta komorka na najblizszym sprawdzonym podejsciu.\nTo wskazanie miejsca, nie lista wszystkich blokow do usuniecia.\nSkopiuj linie GPS do Terminal > GPS > Nowy ze schowka; Pokaz na HUD.\n");
+int n=0;bool _dG=_i.Count>0&&_aK!=_X;foreach(var _S in _i){if(_aK!=_X)break;int i=_S.Key;
+if(!_H(i))continue;Vector3I _aO;bool _dH=_aJ.TryGetValue(i,out _aO);if(_dH&&!_f.CubeExists(_aO)){_dG=true;
+continue;}if(n++>=8){n=8;sb.Append("Pierwsze 8 zaleglych. Po odslonieciu powtorz gps.\n");break;}var b=_a[i];sb.Append('#').Append(i).Append(" WARSTWA ").Append(_a5(i)+1).Append(' ').Append(_M(b)).Append(" / ").Append(_S.Value).Append('\n');
+_dF(sb,"B"+i+" CEL",((Vector3D)b.Min+(Vector3D)b.Max)*0.5);if(_dH)_dF(sb,"B"+i+" PRZESZKODA",_aO);}if(_dG)sb.Append("Geometria zmieniona: nieaktualne wskazania usuniete, trwa ponowna ocena dojscia.\n");
+else if(n==0)sb.Append("Brak aktualnych zablokowanych celow. Stare wspolrzedne wyczyszczone.\n");sb.Append(_bk);string _al=Me.CustomData??"";int a=_al.IndexOf(_bj,StringComparison.Ordinal),
+z=a<0?-1:_al.IndexOf(_bk,a+_bj.Length,StringComparison.Ordinal);if(a>=0&&z<0){_bO="GPS: napraw niezamknieta sekcje GPS w Custom Data";_bw=false;
+return;}string _dI=a>=0?_al.Substring(0,a)+sb+_al.Substring(z+_bk.Length):_al+(_al.EndsWith("\n")||_al.Length==0?"":"\n")+sb;if(_dI!=_al)
+Me.CustomData=_dI;_bO="GPS AUTO: "+n+" celow w Custom Data tego PB / gps = odswiez teraz";_bw=false;}List<IMyCockpit>_aP=new List<IMyCockpit>();
+List<IMyBatteryBlock>_cL=new List<IMyBatteryBlock>();List<int>_ax=new List<int>();List<int>_aQ=new List<int>();Dictionary<int,int>_bW
+=new Dictionary<int,int>();IMyCockpit _P;double _dJ=-99,_dK=-99;string _aX="";static Color _r=new Color(225,240,245),_T=new Color(45,215,240),
+_bl=new Color(65,235,150),_v=new Color(255,195,55),_cM=new Color(255,85,70),_ay=new Color(125,155,175),_az=new Color(5,12,20),_cN=new Color(28,55,72);
+bool _cO(IMyTerminalBlock b){return b!=null&&!b.Closed&&b.CubeGrid==Me.CubeGrid;}bool _bX(IMyCockpit c){var p=c as IMyTextSurfaceProvider;return _cO(c)
+&&c.IsFunctional&&p!=null&&p.SurfaceCount>0;}void _eC(){_dK=_d;GridTerminalSystem.GetBlocksOfType(_aP,c=>_bX(c));GridTerminalSystem.GetBlocksOfType(_cL,b=>_cO(b));
+IMyCockpit _dL=null;int _cP=0;for(int i=0;i<_aP.Count;i++)if((_aP[i].CustomName??"").IndexOf(CockpitTag,StringComparison.OrdinalIgnoreCase)>=0){_dL=_aP[i];
+_cP++;}if(_cP==1)_P=_dL;else if(_cP>1)_P=null;else if(!_bX(_P))_P=_aP.Count==1?_aP[0]:null;_aX=_P==null?"LCD: nazwij jeden kokpit "+CockpitTag:"";
+}void _cg(){if(!CockpitDisplays||_d-_dJ<1||Runtime.CurrentInstructionCount>Runtime.MaxInstructionCount*0.65)return;_dJ=_d;try{if(_d-_dK>=10
+||_P!=null&&!_bX(_P))_eC();if(!_bX(_P))return;_eD();bool _dM=AutoCockpitLayout&&_P.BlockDefinition.SubtypeName=="LargeBlockCockpitSeat";
+_bm(ScreenBuild,0);_bm(ScreenDrone,1);_bm(ScreenGps,2);_bm(_dM&&ScreenParts>=0?5:ScreenParts,3);_bm(ScreenPower,4);if(_dM)_eE(3);
+_aX="";}catch(Exception){_aX="LCD: blad rysowania; budowa dziala dalej";}}bool HudRadio{get{return _I!=0&&_d-_a3<3;}}bool HudReady{get{return!_aF
+&&_K<0&&_y&&_F.Length==0;}}string _dN(){if(_aF)return"WCZYTUJE BLUEPRINT";if(_K>=0)return"USTAWIAM LISTE";if(_F.Length>0)return
+_F;if(!_y)return"SPRAWDZAM BLOKI";if(_U>2)return"LISTA NIE PASUJE";if(!_Q&&!_bq)return"POROWNUJE Z PROJEKTOREM";if(_b>=0)return"ZADANIE #"+_b;return
+_i.Count>0?"ZALEGLE: "+_i.Count+" / PONOWIE":"OCZEKIWANIE NA ZLECENIE";}string _eF(){if(!HudRadio)return"BRAK SYGNALU";switch(_C)
+{case-1:return"AUTOMAT STOP";case 0:return _b>=0?"LOT DO BLOKU":"CZEKA NA BLOK";case 1:return"PODEJSCIE";case 2:return"SPAWANIE";case 3:return"WYCOFANIE";case 4:return
+"W DOKU";default:return"LOT / OBSLUGA DOKU";}}void _eD(){_ax.Clear();if(!HudReady||_f==null||_aK!=_X)return;foreach(var _S
+in _i){int i=_S.Key;if(!_H(i))continue;Vector3I _aO;if(_aJ.TryGetValue(i,out _aO)&&!_f.CubeExists(_aO))continue;_ax.Add(i);
+if(_ax.Count>=8)break;}}void _bm(int _cQ,int _w){var p=_P as IMyTextSurfaceProvider;if(p==null||_cQ<0||_cQ>=p.SurfaceCount)return;var s=p.GetSurface(_cQ);
+if(s==null)return;s.ContentType=ContentType.SCRIPT;s.Script="";s.ScriptBackgroundColor=_az;var v=new RectangleF((s.TextureSize-s.SurfaceSize)/2,s.SurfaceSize);
+using(var f=s.DrawFrame()){f.Add(new MySprite());_Y(f,v,0.5f,0.5f,1,1,_az);_Y(f,v,0.5f,0.012f,0.94f,0.012f,_w==2?_v:_T);string _eG=_w==0?"KONTROLA BUDOWY":_w==1?"SPAWARKA":_w==2?"ZALEGLE / GPS":_w==3?"MATERIALY":"BATERIE";
+_cR(f,v,_w,0.07f,0.07f,0.075f,_w==2?_v:_T);_e(f,s,v,_eG,0.07f,0.075f,_w==2?_v:_T,true);for(int i=0;i<3;i++)_Y(f,v,0.90f+i*0.025f,0.09f-i*0.012f,0.016f,0.025f+i*0.024f,HudRadio?_bl:_cN);
+if(!HudRadio)_aR(f,s,"X",v.X+v.Width*0.93f,v.Y+v.Height*0.07f,v.Width*0.09f,v.Height*0.09f,_cM,TextAlignment.CENTER);_Y(f,v,0.5f,0.135f,0.92f,0.003f,_cN);
+if(_w==0)_eH(f,s,v);else if(_w==1)_eI(f,s,v);else if(_w==2)_eJ(f,s,v);else if(_w==3)_eK(f,s,v);else _eL(f,s,v);}}void _eH(MySpriteDrawFrame
+f,IMyTextSurface s,RectangleF v){_e(f,s,v,_aa.Length>0?_aa:"BLUEPRINT",0.20f,0.07f,_ay);if(!HudReady){_e(f,s,v,"...",0.40f,0.24f,_v);_e(f,s,v,_dN(),0.65f,0.11f,_v);
+return;}int _bY=_a.Count,_dO=Math.Max(0,_bY-_a1);double _am=_bY>0?(double)_dO/_bY:0;_e(f,s,v,(_am*100).ToString("0.0")+"%",0.37f,0.24f,_T);
+_Y(f,v,0.5f,0.535f,0.90f,0.035f,_cN);float _Z=(float)MathHelper.Clamp(_am,0,1)*0.90f;if(_Z>0)_Y(f,v,0.05f+_Z/2,0.535f,_Z,0.035f,_T);_e(f,s,v,"STOI "+_dO+" / "+_bY+" BLOKOW",0.64f,0.10f,_r);
+int _eM=_E[_o]-_B[_o]+1;_e(f,s,v,_ag<0?"WARSTWA: --":"WARSTWA "+(_ag+1)+" / "+_eM,0.77f,0.10f,_r);_e(f,s,v,_dN(),0.91f,0.08f,_U>2?_cM:_v);
+}void _eI(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v){_e(f,s,v,_eF(),0.27f,0.15f,HudRadio?_bl:_v);_e(f,s,v,HudRadio?_eN(Vector3D.Distance(_cj,Me.GetPosition())):"--",0.48f,0.20f,_r);
+_e(f,s,v,"OD STANOWISKA",0.62f,0.075f,_ay);_e(f,s,v,_I==0?"BRAK ZGLOSZENIA":"OSTATNI SYGNAL "+Math.Max(0,_d-_a3).ToString("0.0")+" s",0.76f,0.085f,_r);
+_e(f,s,v,_b>=0?"PRZYDZIELONY BLOK #"+_b:"CZEKA NA ZADANIE",0.91f,0.09f,_T);}void _eJ(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v){if(_ax.Count==0)
+{bool _cS=_i.Count>0;_e(f,s,v,_cS?"OCENA":"BRAK",0.40f,0.21f,_cS?_v:_bl);_e(f,s,v,!HudReady?"CZEKAM NA SKAN":_cS?"PONOWNE SPRAWDZANIE DOJSCIA":"ZABLOKOWANYCH CELOW",0.61f,0.09f,_r);
+_e(f,s,v,"GPS W CUSTOM DATA PB",0.88f,0.075f,_ay);return;}int _w=(int)(_d/8)%_ax.Count,i=_ax[_w];var b=_a[i];_e(f,s,v,_i.Count+" ZALEGLE",0.22f,0.10f,_v);
+_cR(f,v,2,0.5f,0.37f,0.15f,_v);_e(f,s,v,"B"+i,0.56f,0.23f,_r);_e(f,s,v,_dP(_M(b)),0.72f,0.09f,_ay);_e(f,s,v,"GPS W PB / "+(_w+1)+" z "+_ax.Count,0.90f,0.10f,_v);
+}void _eK(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v){int id=_b>=0?_b:_p;if(!HudReady||id<0||id>=_a.Count){_e(f,s,v,"BRAK",0.40f,0.18f,_ay);
+_e(f,s,v,"AKTUALNEGO ZLECENIA",0.58f,0.075f,_r);_e(f,s,v,"NIEDOSPAWANE URZADZENIA",0.78f,0.06f,_ay);_e(f,s,v,HudReady?_bG.ToString():"--",0.9f,0.14f,_v);
+return;}var b=_a[id];_e(f,s,v,"BLOK #"+id,0.22f,0.12f,_T);_e(f,s,v,_dP(_M(b)),0.34f,0.10f,_r);_aQ.Clear();_bW.Clear();for(int
+k=0;k<b.K.Part.Length;k++){int _cT=b.K.Part[k],_dQ;if(!_bW.TryGetValue(_cT,out _dQ))_aQ.Add(_cT);_bW[_cT]=_dQ+b.K.Count[k];
+}if(_aQ.Count==0)return;int pg=(int)(_d/4)%_aQ.Count,_dR=_aQ[pg];string _aw=_aB[_dR];float d=Math.Min(v.Width,v.Height)*0.23f;_s(f,"MyObjectBuilder_Component/"+_aw,v.X+v.Width*0.27f,v.Y+v.Height*0.52f,d,d,_r);
+_aR(f,s,_bW[_dR].ToString(),v.X+v.Width*0.67f,v.Y+v.Height*0.52f,v.Width*0.49f,v.Height*0.24f,_T,TextAlignment.CENTER);_e(f,s,v,_eO(_aw),0.73f,0.12f,_r);
+_e(f,s,v,"RECEPTURA / "+(pg+1)+" z "+_aQ.Count,0.92f,0.085f,_T);}void _eL(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v){double _dS=0,_aS=0,_dT=0,_dU=0;
+for(int i=0;i<_cL.Count;i++){var b=_cL[i];if(!_cO(b)||!b.IsFunctional)continue;_dS+=b.CurrentStoredPower;_aS+=b.MaxStoredPower;_dT+=b.CurrentInput;
+_dU+=b.CurrentOutput;}double _bZ=_dT-_dU;float _am=_aS>0?(float)MathHelper.Clamp(_dS/_aS,0,1):0;Color c=_aS<=0?_ay:_am<=0.25f?_cM:_am<=0.5f?_v:_bl;
+_cU(f,v,0.49f,0.40f,0.82f,0.36f,0.035f,_r);_Y(f,v,0.925f,0.40f,0.05f,0.14f,_r);_cU(f,v,0.49f,0.40f,0.79f,0.31f,0.024f,_az);float _Z=0.77f*_am;if(_Z>0)
+{_cU(f,v,0.105f+_Z/2,0.40f,_Z,0.29f,0.02f,c);if(_bZ>0.0005&&_am<0.999f){float _cV=Math.Min(0.06f,_Z),x=0.105f+_cV/2+(_Z-_cV)*(float)((_d%4)/4);
+_Y(f,v,x,0.28f,_cV,0.015f,_r);}}string _dV=_aS>0?(_am*100).ToString("0")+"%":"--";for(int i=0;i<4;i++)_aR(f,s,_dV,v.X+v.Width*0.49f+(i<2?(i==0?-1:1)*v.Width*0.004f:0),v.Y+v.Height*0.40f+(i>=2?(i==2?-1:1)*v.Height*0.006f:0),v.Width*0.73f,v.Height*0.24f,_az,TextAlignment.CENTER);
+_aR(f,s,_dV,v.X+v.Width*0.49f,v.Y+v.Height*0.40f,v.Width*0.73f,v.Height*0.24f,_r,TextAlignment.CENTER);_e(f,s,v,_aS<=0?"BRAK BATERII":(_bZ>0.0005?"LADUJE ":_bZ<-0.0005?"POBOR ":"BILANS ")+_eP(Math.Abs(_bZ)),0.70f,0.13f,_r);
+bool on=_t!=null&&!_t.Closed&&_t.IsWorking;_e(f,s,v,"PROJEKTOR "+(on?"ON":"OFF"),0.89f,0.11f,on?_bl:_v);}void _eE(int _au){var p=_P
+as IMyTextSurfaceProvider;if(p==null||_au<0||_au>=p.SurfaceCount)return;var s=p.GetSurface(_au);if(s==null)return;s.ContentType=ContentType.SCRIPT;s.Script="";
+s.ScriptBackgroundColor=_az;var v=new RectangleF((s.TextureSize-s.SurfaceSize)/2,s.SurfaceSize);using(var f=s.DrawFrame()){f.Add(new MySprite());_Y(f,v,0.5f,0.5f,1,1,_az);
+Color c=HudRadio?_T:_v;_cR(f,v,1,0.18f,0.36f,0.31f,c);_aR(f,s,_b>=0?"B"+_b:"--",v.X+v.Width*0.63f,v.Y+v.Height*0.36f,v.Width*0.67f,v.Height*0.36f,_r,TextAlignment.CENTER);
+string _eQ=!HudRadio?"BRAK RADIA":_C==2?"SPAWA":_C==4?"W DOKU":_C<0?"STOP":_C==3?"WYCOFUJE":"PRACA";_e(f,s,v,_eQ,0.79f,0.19f,c);
+}}string _eO(string _aw){switch(_aw){case"SteelPlate":return"PLYTY STALOWE";case"InteriorPlate":return"PLYTY WEWNETRZNE";case"Construction":return"KOMP. KONSTRUKCYJNE";
+case"SmallTube":return"MALE RURY";case"LargeTube":return"DUZE RURY";case"Motor":return"SILNIKI";case"Computer":return"KOMPUTERY";case"MetalGrid":return"SIATKI METALOWE";
+case"Display":return"WYSWIETLACZE";case"PowerCell":return"OGNIWA ENERGII";case"SolarCell":return"OGNIWA SLONECZNE";case"BulletproofGlass":return"SZKLO PANCERNE";
+}return _aw;}string _dP(string s){return s.Replace("ArmorBlock","Pancerz").Replace("ArmorSlope","Pancerz skos").Replace("LargeBlock","").Replace("SmallBlock","").Replace("Large","").Replace("Conveyor","Conveyor ");
+}string _eN(double d){return d>=1000?(d/1000).ToString("0.00")+" km":d.ToString("0.0")+" m";}string _eP(double p){return p>=1?p.ToString("0.00")+" MW":(p*1000).ToString("0")+" kW";
+}void _Y(MySpriteDrawFrame f,RectangleF v,float x,float y,float w,float h,Color c){f.Add(new MySprite(SpriteType.TEXTURE,"SquareSimple",new Vector2(v.X+v.Width*x,v.Y+v.Height*y),new
+Vector2(v.Width*w,v.Height*h),c));}void _cU(MySpriteDrawFrame f,RectangleF v,float x,float y,float w,float h,float _eR,Color c){x=v.X+v.Width*x;y=v.Y+v.Height*y;
+w*=v.Width;h*=v.Height;float r=Math.Min(v.Height*_eR,Math.Min(w,h)/2);if(w>2*r)_s(f,"SquareSimple",x,y,w-2*r,h,c);if(h>2*r)_s(f,"SquareSimple",x,y,w,h-2*r,c);
+for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)_s(f,"Circle",x+a*(w/2-r),y+b*(h/2-r),2*r,2*r,c);}void _e(MySpriteDrawFrame f,IMyTextSurface s,RectangleF v,string
+_g,float y,float _eS,Color c,bool _cW=false){_aR(f,s,_g,v.X+v.Width*(_cW?0.13f:0.5f),v.Y+v.Height*y,v.Width*(_cW?0.70f:0.92f),v.Height*_eS,c,_cW?TextAlignment.LEFT:TextAlignment.CENTER);
+}void _aR(MySpriteDrawFrame f,IMyTextSurface s,string _g,float x,float y,float w,float h,Color c,TextAlignment _eT){Vector2 _aA=s.MeasureStringInPixels(new
+StringBuilder(_g),"White",1);if(_aA.X<=0||_aA.Y<=0||w<=0||h<=0)return;float _dW=Math.Min(w/_aA.X,h/_aA.Y);f.Add(new MySprite(SpriteType.TEXT,_g,new Vector2(x,y-_aA.Y*_dW/2),null,c,"White",_eT,_dW));
+}void _s(MySpriteDrawFrame f,string _eU,float x,float y,float w,float h,Color c,float _eV=0){f.Add(new MySprite(SpriteType.TEXTURE,_eU,new Vector2(x,y),new
+Vector2(w,h),c,null,TextAlignment.CENTER,_eV));}void _cR(MySpriteDrawFrame f,RectangleF v,int _bn,float cx,float cy,float _aA,Color c){float x=v.X+v.Width*cx,y=v.Y+v.Height*cy,d=Math.Min(v.Width,v.Height)*_aA;
+if(_bn==0||_bn==3){int n=_bn==0?3:2;for(int a=0;a<n;a++)for(int b=0;b<n;b++)_s(f,"SquareSimple",x+(a-(n-1)*0.5f)*d/n,y+(b-(n-1)*0.5f)*d/n,d/n*0.72f,d/n*0.72f,c);
+}else if(_bn==1){_s(f,"SquareSimple",x,y,d*0.22f,d*0.85f,c,0.65f);_s(f,"CircleHollow",x+d*0.25f,y-d*0.32f,d*0.45f,d*0.45f,c);_s(f,"SquareSimple",x-d*0.25f,y+d*0.32f,d*0.4f,d*0.24f,c,0.65f);
+}else if(_bn==2){_s(f,"CircleHollow",x,y,d*0.75f,d*0.75f,c);_s(f,"SquareSimple",x,y,d*0.18f,d*0.18f,c);for(int a=-1;a<=1;a+=2){_s(f,"SquareSimple",x+a*d*0.47f,y,d*0.25f,d*0.09f,c);
+_s(f,"SquareSimple",x,y+a*d*0.47f,d*0.09f,d*0.25f,c);}}else{_s(f,"SquareSimple",x,y,d,d*0.65f,c);_s(f,"SquareSimple",x,y,d*0.78f,d*0.43f,_az);_s(f,"SquareSimple",x+d*0.57f,y,d*0.14f,d*0.28f,c);
+_s(f,"SquareSimple",x-d*0.12f,y,d*0.5f,d*0.28f,c);}}const string _dY=@"WDL3|MAS_MobileBase v_1_0|Large|2319
 C|InteriorPlate,Construction,SmallTube,Motor,SteelPlate,LargeTube,MetalGrid,Display,Computer,Thrust,Superconductor,PowerCell,Reactor,Girder,BulletproofGlass,GravityGenerator,Detector,Medical,RadioCommunication
 T|Conveyor/LargeBlockConveyor|0*10,1*20,2*20,3*6,1*10,0*10|3
 T|CubeBlock/LargeBlockArmorSlope|4*10,4*3|0
