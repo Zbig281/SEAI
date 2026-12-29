@@ -45,7 +45,7 @@ Komendy spawarki 2.0: `start`, `kontynuuj`, `dock`, `stop`, `wylot`, `reset`. Sz
 
 Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednoczesnych próśb, zajętych portów, wygaśnięcia rezerwacji, kopii blueprintu oraz odbioru osobnych odpowiedzi. Dokowanie fizyczne na serwerze wymaga sprawdzenia w grze.
 
-## Drukowanie MAS — spawarka 2.0 i projektor 2.1.4
+## Drukowanie MAS — spawarka 2.0 i projektor 2.2
 
 Nowa para oparta na kodzie Pabla ([pa0l0s/SpaceEngineersScripts](https://github.com/pa0l0s/SpaceEngineersScripts/tree/5356059feae4bdd23710d235b963ca26e01b0fd6), MIT). Wcześniejsze moduły lotu SEAI 1.8.x nie są częścią tej wersji.
 
@@ -56,6 +56,20 @@ Nowa para oparta na kodzie Pabla ([pa0l0s/SpaceEngineersScripts](https://github.
 
 Lista MAS_MobileBase v_1_0 (2319 bloków) jest wbudowana. Nie wklejaj jej ponownie do kodu ani Custom Data. Zachowaj istniejące ustawienie projekcji. Fizycznie istniejące bloki są odczytywane od nowa; odrzucenia podejść z wersji 1.8.x nie są importowane. Rekompilacja zatrzymuje automat.
 
+**Kokpit obserwatora (2.2):** dodatek wyłącznie graficzny. Nazwij kokpit stanowiska **`[SEAI] BUDOWA`**, na tym samym gridzie co PB projektora. Jeden dostępny kokpit zostaje wykryty automatycznie; przy kilku użyj tagu. Znaleziony kokpit pozostaje wybrany podczas budowania kolejnych kokpitów. Bloki zadokowanego drona nie są wybierane.
+
+| Ekran kokpitu OpenCockpitLarge | Informacja |
+|---|---|
+| 0 — środek | Duży procent **obecności bloków**, liczba stojących / plan, warstwa i zadanie. To nie procent dospawania szkieletów. |
+| 1 — lewy górny | Symbol narzędzia, faza spawarki, odległość od PB, wiek sygnału, przydzielony blok. |
+| 2 — prawy górny | Ikona celu GPS, duży identyfikator `B...`, licznik zaległych. Cele zmieniają się co 8 sekund. Pełne współrzędne są nadal w Custom Data PB. |
+| 3 — lewy dolny | Aktualny blok i receptura, trzy składniki na stronę, przewijanie co 6 sekund. Ilości to koszt bloku, nie odczyt magazynu drona. |
+| 4 — prawy dolny | Baterie grida stanowiska: procent, energia, ładowanie/rozładowanie, działanie projektora. |
+
+Trzy kreski oznaczają świeżą telemetrię spawarki, `X` brak świeżego sygnału — nie pomiar siły anteny. Stan „LOT / OBSŁUGA DOKU” jest zbiorczy, bo dotychczasowy pakiet nie rozróżnia dokładniej tych etapów. Współrzędne nie są rozsyłane; ekran używa tych samych identyfikatorów co prywatny eksport GPS. Nieaktualny cel jest ukrywany podczas ponownej oceny geometrii. Ekrany odświeżane maksymalnie raz na sekundę; dobór kokpitu i baterii co 10 sekund. `CockpitDisplays=false` wyłącza dodatek, `ScreenBuild/Drone/Gps/Parts/Power` pozwalają zmienić numery ekranów (`-1` pomija ekran).
+
+Aktualizacja: `stop` na spawarce, podmień **tylko kod PB projektora**, poczekaj na `LISTA OK`, następnie `kontynuuj` na spawarce. Nie resetuj projekcji. Wersja 2.2 nie zmienia algorytmu budowy, eksportu GPS, lotu ani kodu spawarki. Diagnoza pomijania istniejących nieoznaczonych szkieletów conveyorów pozostaje otwarta; poprawka jest wstrzymana na polecenie użytkownika.
+
 **Istniejący pancerz (2.1.4):** bez ponownych lotów kontrolnych po starym wpisie „może niedospawany”. Skan usuwa takie wpisy z kolejki, zapisanych oznaczeń i GPS. PB gry 1.211.019 udostępnia obecność pancerza, ale nie jego integralność; obecny pancerz jest więc akceptowany bez potwierdzania 100%. Dotyczy to również pozostawionych ram pancerza — ich dokończenie ocenia gracz. Brakujący blok nadal jest budowany, rozpoczęty przez drona bieżący cykl trwa do normalnego zakończenia, a dostępna integralność urządzeń nadal jest sprawdzana. Usunięty pancerz automatycznie wraca jako brakujący.
 
 **Wybór podejścia:** stacja dostaje bieżącą pozycję spawarki. Dla wybranego bloku porządkuje punkty jego ścian według odległości od drona i sprawdza korytarz na rzeczywiście istniejących komórkach grida. Najbliższe drożne podejście zostaje przydzielone na cały dolot i spawanie. Przemieszczenie drona i ponowny skan stacji nie zmieniają tego przydziału. Kamery i wieżyczki zachowują specjalne kierunki spawania Pabla wynikające z ich modeli.
@@ -64,7 +78,7 @@ Lista MAS_MobileBase v_1_0 (2319 bloków) jest wbudowana. Nie wklejaj jej ponown
 
 **Lot:** sterowanie, oblot stacji/matki, precyzyjne podejście, wycofanie i dokowanie pochodzą z bazy Pabla. Wycofanie kończy się za granicą zbudowanych bloków w danym kierunku; nie ma dawnej osobnej trasy SEAI ograniczonej do 10 m. Nie ma też starego oczekiwania na 9/9 promieni ani losowych prób odklinowania. Brak ruchu podczas samego wycofania kończy się postojem z komunikatem.
 
-**Aktualizacja z pary 2.0 lub projektora 2.1:** zatrzymaj spawarkę (`stop`), podmień tylko **PB STACJI PRZY PROJEKTORZE** na `Projektor_Build_PB/Script.cs` 2.1.4, poczekaj na `LISTA OK`, następnie daj spawarce `kontynuuj`. Kod spawarki 2.0 jest zgodny i pozostaje bez zmian. Nie wykonuj `reset`; ustawienie projekcji i zapisane zgłoszenia ukończenia pozostają zachowane.
+**Aktualizacja z pary 2.0 lub projektora 2.1:** zatrzymaj spawarkę (`stop`), podmień tylko **PB STACJI PRZY PROJEKTORZE** na `Projektor_Build_PB/Script.cs` 2.2, poczekaj na `LISTA OK`, następnie daj spawarce `kontynuuj`. Kod spawarki 2.0 jest zgodny i pozostaje bez zmian. Nie wykonuj `reset`; ustawienie projekcji i zapisane zgłoszenia ukończenia pozostają zachowane.
 
 **Zaległe zadania 2.1.4:** po wyczerpaniu podejść albo potrzebnych podpór blok pozostaje niedokończony, z numerem, warstwą i komórką na panelu. Kolejka sprawdza następne zadania w porządku warstw, nadal chroniąc ostatnie dojście do wnętrza. Nie dobiera celu do posiadanych materiałów. Zmiana zaobserwowanej geometrii uruchamia ponowną próbę; przy braku dostępnych zadań ponawia co 15 sekund. Sam upływ czasu nie cofa trwającego przeglądu kolejki. Zaległe bloki nie są oznaczane jako ukończone. Już zlecony blok pozostaje przypisany na czas lotu i uzupełniania.
 
