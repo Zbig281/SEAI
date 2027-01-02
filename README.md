@@ -1,6 +1,8 @@
 # SEAI — Space Engineers
 
-> **Aktualny zestaw: spawarka 2.0 + projektor 2.2.1, na bazie Pabla.** Kolejka warstw: wnętrze/conveyory przed pancerzem, z zachowaniem mocowań i dojścia. Niedostępne bloki trafiają do zaległych, bez zatrzymywania dostępnej części kolejki. Komenda `gps` wskazuje cele i przeszkody. Aktualizuj tylko PB projektora. Sprawdzone offline.
+> **Minerek 3.5.32 · MAS 1.2.34 · Spawarka 2.2.0 · Projektor Small 1.3.0 · Projektor Large 2.2.2**
+>
+> Do druku [Koparki](Projektor_Small_PB/Script.cs) i [dużego MAS](Projektor_Build_PB/Script.cs) służy ta sama [spawarka](Spawarka_PB/Script.cs). Wybierz kod stacji odpowiedni dla rozmiaru projektu. [Minerek](#minerek) ma osobny sterownik.
 
 Skrypty do **Programmable Block** w Space Engineers 1: automatyczne kopanie, dokowanie radiowe, radar na LCD oraz zarządzanie i wyświetlanie stanu statku.
 
@@ -12,8 +14,14 @@ Główny projekt to **Minerek** — dronka górnicza współpracująca ze statki
 |---|---|
 | **[Minerek / CargoBatteryDashboard](CargoBatteryDashboard/Script.cs)** | Automatyczne kopanie, powrót z urobkiem, dokowanie, rozładunek, ładowanie, radar 3D i logi lotu. |
 | [StartShipPaoloDock](StartShipPaoloDock/Script.cs) | Obsługa statku matki z radiowym udostępnianiem portów PaoloDock i panelem kontroli doków `[SEAI] DOK`. |
-| [Spawarka_PB](Spawarka_PB/Script.cs) | Spawarka 2.0 na bazie Pabla, współpraca z nową stacją i dokowanie do matki. |
-| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 2.2.1: kokpit obserwatora, warstwy od środka, conveyory przed pancerzem, zaległe zadania i GPS przeszkód, pełny MAS 2319 bloków. |
+| [MAS — gospodarka](MAS_Base/Script.cs) | Magazyny, produkcja i ekrany matki. |
+| [MAS — kontrola lotów](MAS_FlightControl_Performance/Script.cs) | Przydzielanie portów i sprawdzanie korytarzy lotu. Wgraj do osobnego PB matki. |
+| [Spawarka](Spawarka_PB/Script.cs) | Jeden dron do obu rozmiarów grida. Dokowanie do matki i podejścia do stacji z rotorem. |
+| [Projektor Small](Projektor_Small_PB/Script.cs) | MAS.Koparka, 291 bloków. Stacja buduje wnętrze przed poszyciem. |
+| [Projektor_Build_PB](Projektor_Build_PB/Script.cs) | Stacja 2.2.2: pomijanie brakujących/zastąpionych assemblerów, kokpit, warstwy od środka, zaległe zadania i GPS; wbudowany MAS 2319 bloków. |
+| [AutoScan TP](AutoScan/Script.cs) | Skanowanie, radar i moduł TP w jednym PB matki. Poprzedni osobny PB wyrzutni pozostaw wyłączony. |
+| [Radar CTC](RadarCTC/Script.cs) | Śledzenie kontaktów na ekranach LCD. |
+| Eskadra 0.3.7 | Wybierz skrypt dla danej roli. [Dowódca](Eskadra/Dowodca/Script.cs) · [Dron 1](Eskadra/Dron_1/Script.cs) · [Dron 2](Eskadra/Dron_2/Script.cs) |
 | [StartShip](StartShip/Script.cs) | Automatyka statku: ustawianie do słońca, energia, gazy, kabina i ekrany. |
 | [StartShipSurvivalKit](StartShipSurvivalKit/Script.cs) | Wariant StartShip z dodatkowym wyświetlaniem zapasów na Survival Kit. |
 | [SpaceShipDashboard](SpaceShipDashboard/Script.cs) | Ekrany dużego fotela sterowania i Survival Kit: lot, energia, gazy, zapasy oraz opcjonalne ustawianie do słońca. |
@@ -33,19 +41,30 @@ W świecie lub na serwerze musi być dostępne wykonywanie skryptów PB. Komendy
 
 Zatrzymaj spawarki argumentem `stop`. Wklej pełny **[kod matki](StartShipPaoloDock/Script.cs)** do PB matki, a pełny **[kod spawarki](Spawarka_PB/Script.cs)** do PB **każdej** spawarki. Samo zaktualizowanie matki nie zmienia odbiornika w starym skrypcie drona. Po kompilacji spawarka pozostaje zatrzymana lub podłączona; lot wymaga polecenia. Nie trzeba zmieniać nazw statków ani ręcznie nadawać ID.
 
-**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **2.0** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
+**Kanały dokowania:** Minerek używa `DockChannel="PaoloDock"`. Spawarka **2.2.0** korzysta z natywnego protokołu Pabla `.dron/.port`: ma `DockChannel="PaoloWelder"`, zgodny z `DroneChannel` matki 1.2. Nie ustawiaj wszystkich nazw jednakowo. Matka obsługuje oba protokoły jednocześnie, rozpoznaje rzeczywiste ID konektora i odpowiada do właściwego PB. Nowa kopia blueprintu odrzuca odziedziczoną matkę i port; rekompilacja tej samej spawarki zachowuje powiązanie, ale zatrzymuje automat. Przy przejściu ze starszej spawarki SEAI 1.1 zapis portów jest pomijany; podłącz ją do matki lub wydaj `dock`.
 
 Wersja **1.2** bazuje na nowym kodzie Pabla z 28.12.2026 i przywraca dodatek LCD. Argument **`dock`** prosi o wolny, działający konektor. Zajęty poprzedni port jest zastępowany innym; przy braku dostępnych portów dron czeka i ponawia zgłoszenia. Zachowano nową tabelę Pabla: maksymalnie 12 klientów, rezerwacje spawarek i kolejkę zgód na manewr. Faktycznie podłączony statek nadal zajmuje swój port. Pierwsze ręczne podłączenie pozwala wskazać konkretną matkę, gdy w zasięgu jest ich kilka.
 
 **`DockCheckClearance = false`** wyłącza odmowę portu na podstawie uproszczonego obrysu korytarza, zgłaszaną wcześniej jako „zasłonięty wylot 0 m”. To ustawienie dla konstrukcji, której prześwit sprawdził gracz. Nie wyłącza sprawdzania zajętości, sprawności portu ani zgody matki. `true` przywraca oryginalną kontrolę geometryczną Pabla.
 
-Komendy spawarki 2.0: `start`, `kontynuuj`, `dock`, `stop`, `wylot`, `reset`. Szczegóły i instalacja obu PB poniżej. Dawne `odblokuj` i moduły lotu SEAI 1.8.x nie należą do nowej pary.
+Spawarka 2.2.0 obsługuje komendy `start`, `kontynuuj`, `dock`, `stop`, `wylot`, `reset`. Szczegóły i instalacja obu PB poniżej. Dawne `odblokuj` i moduły lotu SEAI 1.8.x nie należą do nowej pary.
 
 **Kanał budowy jest oddzielny:** `Channel = "SpeedyWelder"` obsługuje `.job`/`.weld`. Dwa osobne stanowiska budowy potrzebują różnych `Channel` w dronie i odpowiadających mu skryptach stanowiska, ale mogą korzystać z jednej matki i wspólnego `DockChannel`. Wariant stacji w tym repo przeznaczony jest dla jednej aktywnej spawarki na projekcję; nie rozdziela bloków między dwóch spawaczy. Nowa matka przyjmuje również zgłoszenia `.dron` na `DroneChannel = "PaoloWelder"`, a odpowiedzi dla obu protokołów wysyła unicastem. Spawarka musi obsługiwać odbiór skierowany do własnego PB.
 
 Sprawdzenia offline: kompilacja C# 5 względem bibliotek gry, przypadki jednoczesnych próśb, zajętych portów, wygaśnięcia rezerwacji, kopii blueprintu oraz odbioru osobnych odpowiedzi. Dokowanie fizyczne na serwerze wymaga sprawdzenia w grze.
 
-## Drukowanie MAS — spawarka 2.0 i projektor 2.2.1
+## Drukowanie MAS.Koparka na małym gridzie
+
+1. Zatrzymaj drona poleceniem `stop`. Na stacji wgraj [Projektor Small 1.3.0](Projektor_Small_PB/Script.cs). W PB drona użyj [Spawarki 2.2.0](Spawarka_PB/Script.cs). Jeśli masz już tę wersję drona, wystarczy zmienić skrypt stacji.
+2. Na małej głowicy zablokowanego rotora umieść projektor o nazwie `[SEAI] KOPARKA`. PB stacji może pozostać na dużym gridzie u podstawy rotora. Możesz też umieścić oba bloki na tym samym małym gridzie.
+3. Wczytaj własny blueprint MAS.Koparka zgodny z wbudowanym planem. Przy nowej budowie połącz kostkę #125 nad tylnym reaktorem z podporą i dospawaj ją ręcznie. Przy wznowieniu zachowaj projekcję i pomiń `reset`.
+4. Sprawdź anteny, odstęp minimum 100 m między środkiem grida budowy a środkiem matki oraz wolny dolot. Przy rotorze poczekaj na `SMALL / ROTOR / OK` na stacji i `SMALL 0.5 m` w dronie. Wydaj `start` w PB drona.
+
+Stacja zleca najpierw 112 urządzeń. W tym czasie może dobrać pięć kostek mocujących oznaczonych jako **PODPORA**. Pozostałe 173 bloki poszycia czekają, również gdy nie ma dostępu do urządzenia. Numer celu sprawdzisz w Echo i nad recepturą na klawiaturze PB. Polecenie `gps` odświeża listę zablokowanych celów w Custom Data.
+
+Kolejność sprawdzono w symulacji. W grze spawarka może jednocześnie postawić sąsiednie bloki objęte zasięgiem głowicy.
+
+## Drukowanie dużego MAS — spawarka 2.2.0 i projektor 2.2.2
 
 Nowa para oparta na kodzie Pabla ([pa0l0s/SpaceEngineersScripts](https://github.com/pa0l0s/SpaceEngineersScripts/tree/5356059feae4bdd23710d235b963ca26e01b0fd6), MIT). Wcześniejsze moduły lotu SEAI 1.8.x nie są częścią tej wersji.
 
@@ -56,7 +75,7 @@ Nowa para oparta na kodzie Pabla ([pa0l0s/SpaceEngineersScripts](https://github.
 
 Lista MAS_MobileBase v_1_0 (2319 bloków) jest wbudowana. Nie wklejaj jej ponownie do kodu ani Custom Data. Zachowaj istniejące ustawienie projekcji. Fizycznie istniejące bloki są odczytywane od nowa; odrzucenia podejść z wersji 1.8.x nie są importowane. Rekompilacja zatrzymuje automat.
 
-**Kokpit obserwatora (2.2.1):** dodatek wyłącznie graficzny. Nazwij kokpit stanowiska **`[SEAI] BUDOWA`**, na tym samym gridzie co PB projektora. Jeden dostępny kokpit zostaje wykryty automatycznie; przy kilku użyj tagu. Znaleziony kokpit pozostaje wybrany podczas budowania kolejnych kokpitów. Bloki zadokowanego drona nie są wybierane.
+**Kokpit obserwatora** dodatek wyłącznie graficzny. Nazwij kokpit stanowiska **`[SEAI] BUDOWA`**, na tym samym gridzie co PB projektora. Jeden dostępny kokpit zostaje wykryty automatycznie; przy kilku użyj tagu. Znaleziony kokpit pozostaje wybrany podczas budowania kolejnych kokpitów. Bloki zadokowanego drona nie są wybierane.
 
 | Ekran Flight Seat (`LargeBlockCockpitSeat`, sześć ekranów) | Informacja |
 |---|---|
@@ -73,7 +92,7 @@ Bateria stanowiska: zielona powyżej 50%, żółta powyżej 25% do 50%, czerwona
 
 Trzy kreski oznaczają świeżą telemetrię spawarki, `X` brak świeżego sygnału — nie pomiar siły anteny. Stan „LOT / OBSŁUGA DOKU” jest zbiorczy, bo dotychczasowy pakiet nie rozróżnia dokładniej tych etapów. Współrzędne nie są rozsyłane; ekran używa tych samych identyfikatorów co prywatny eksport GPS. Nieaktualny cel jest ukrywany podczas ponownej oceny geometrii. Ekrany odświeżane maksymalnie raz na sekundę; dobór kokpitu i baterii co 10 sekund. `CockpitDisplays=false` wyłącza dodatek, `ScreenBuild/Drone/Gps/Parts/Power` pozwalają zmienić numery ekranów (`-1` pomija ekran).
 
-Aktualizacja: `stop` na spawarce, podmień **tylko kod PB projektora**, poczekaj na `LISTA OK`, następnie `kontynuuj` na spawarce. Nie resetuj projekcji. Wersja 2.2.1 nie zmienia algorytmu budowy, eksportu GPS, lotu ani kodu spawarki. Diagnoza pomijania istniejących nieoznaczonych szkieletów conveyorów pozostaje otwarta; poprawka jest wstrzymana na polecenie użytkownika.
+Przy wznawianiu druku zachowaj ustawienie projekcji. W przypadku starych szkieletów przenośników sprawdź ręcznie poziom spawania.
 
 **Istniejący pancerz (2.1.4):** bez ponownych lotów kontrolnych po starym wpisie „może niedospawany”. Skan usuwa takie wpisy z kolejki, zapisanych oznaczeń i GPS. PB gry 1.211.019 udostępnia obecność pancerza, ale nie jego integralność; obecny pancerz jest więc akceptowany bez potwierdzania 100%. Dotyczy to również pozostawionych ram pancerza — ich dokończenie ocenia gracz. Brakujący blok nadal jest budowany, rozpoczęty przez drona bieżący cykl trwa do normalnego zakończenia, a dostępna integralność urządzeń nadal jest sprawdzana. Usunięty pancerz automatycznie wraca jako brakujący.
 
@@ -83,7 +102,7 @@ Aktualizacja: `stop` na spawarce, podmień **tylko kod PB projektora**, poczekaj
 
 **Lot:** sterowanie, oblot stacji/matki, precyzyjne podejście, wycofanie i dokowanie pochodzą z bazy Pabla. Wycofanie kończy się za granicą zbudowanych bloków w danym kierunku; nie ma dawnej osobnej trasy SEAI ograniczonej do 10 m. Nie ma też starego oczekiwania na 9/9 promieni ani losowych prób odklinowania. Brak ruchu podczas samego wycofania kończy się postojem z komunikatem.
 
-**Aktualizacja z pary 2.0 lub projektora 2.1:** zatrzymaj spawarkę (`stop`), podmień tylko **PB STACJI PRZY PROJEKTORZE** na `Projektor_Build_PB/Script.cs` 2.2.1, poczekaj na `LISTA OK`, następnie daj spawarce `kontynuuj`. Kod spawarki 2.0 jest zgodny i pozostaje bez zmian. Nie wykonuj `reset`; ustawienie projekcji i zapisane zgłoszenia ukończenia pozostają zachowane.
+Przy aktualizacji dużej stacji zachowaj ustawienie projekcji. Na postoju wgraj [projektor 2.2.2](Projektor_Build_PB/Script.cs), poczekaj na `LISTA OK` oraz `LARGE 2.5 m` w spawarce 2.2.0 i wydaj `kontynuuj`. Pomiń `reset`.
 
 **Zaległe zadania 2.1.4:** po wyczerpaniu podejść albo potrzebnych podpór blok pozostaje niedokończony, z numerem, warstwą i komórką na panelu. Kolejka sprawdza następne zadania w porządku warstw, nadal chroniąc ostatnie dojście do wnętrza. Nie dobiera celu do posiadanych materiałów. Zmiana zaobserwowanej geometrii uruchamia ponowną próbę; przy braku dostępnych zadań ponawia co 15 sekund. Sam upływ czasu nie cofa trwającego przeglądu kolejki. Zaległe bloki nie są oznaczane jako ukończone. Już zlecony blok pozostaje przypisany na czas lotu i uzupełniania.
 
@@ -121,6 +140,8 @@ Panel pokazuje ikony i liczbę połączonych statków, zgody na podejście, ocze
 Sam panel jest informacyjny: włącza wyłącznie oznaczony LCD (także podczas ECO) i rysuje raz na sekundę. Respektuje `Ignore` w nazwie panelu. Historia i liczniki dotyczą sesji PB. Wersja 1.2 zachowuje sterowanie słońcem, energią, produkcją i lotem z nowego kodu Pabla. Podgląd i 108 kontroli LCD sprawdzono offline; wyświetlanie na serwerze wymaga potwierdzenia w grze.
 
 ## Minerek
+
+**Minerek 3.5.32** przechowuje wejście i kierunek serii kopania. Przed aktualizacją zatrzymaj drona poza tunelem lub w doku. Wklej cały [kod do PB](CargoBatteryDashboard/Script.cs) i sprawdź stan przed wznowieniem.
 
 ### Co potrafi
 
@@ -191,7 +212,7 @@ Walidacja 3.5.9: kompilacja Source/Script oraz **252 kontrole kopania i 319 radi
 
 Warunki odlotu pozostają: puste kontenery, wiertła i konektor, każda bateria sprawna i naładowana do co najmniej 99,9%, zgoda matki i sprawny sprzęt. `M=Done` razem z `C=1` oznacza zakończone wycofanie i zaplanowany powrót do kopania, nie zakończenie całej serii. Poprzedni log urywał się przy podłączeniu; sam taki zapis nie ustala przyczyny późniejszego oczekiwania. Wersja 3.5.8 poprawia widoczność i rejestrację serwisu, nie zmienia tych warunków.
 
-Aktualizując kod, zachowaj dotychczasowy PB: mapa, port i logi są zapisane w jego **Storage**. Kompilacja nie uruchamia lotu i nie zachowuje aktywnej serii kopania — nową serię rozpocznij przez `start` lub `kop`.
+Aktualizując kod, zachowaj dotychczasowy PB. Minerek zapisuje mapę, port i logi w **Storage**, a trasę serii także w Custom Data własnej kabiny. Po restarcie w locie sprawdź stan i użyj `kontynuuj`, aby wznowić zapisaną serię. Nową serię rozpocznij przez `start` lub `kop`.
 
 **Stan 3.5.7:** samo `kop` uruchamia sterownik kopania z aktualnej pozycji i orientacji. Wcześniej nietrafiony promień przed dziobem przełączał tę komendę na autonomiczne szukanie. Teraz kamera wykonuje lokalny pomiar przed wiertłami; puste trafienie nie zmienia zadania ani kierunku. `start` nadal uruchamia pełną wyprawę, a `kop uran` / `start uran` lot do zapisanego złoża. Przed `kop` zatrzymaj statek; po `stop` bieżącą serię wznawia `kontynuuj`. Zakończenie serii nadal zleca powrót do matki. Zachowano mapę, port, ustawienia kamer, anten i obsługę nowej matki z 3.5.5/3.5.6, w tym „RADIO OK / BRAK PRZYDZIALU” po NoPort.
 
@@ -203,4 +224,4 @@ Kompilacja Source/Script Minerka przeszła offline. **216 kontroli kopania** ora
 
 Licencja projektu: **GNU GPLv3**, pełny tekst w [LICENSE.txt](LICENSE.txt).
 
-Warianty StartShip i spawarka zachowują licencję MIT autora **pa0l0s**. Warunki znajdują się przy poszczególnych skryptach: [StartShip/LICENSE](StartShip/LICENSE), [StartShipSurvivalKit/LICENSE](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock/LICENSE](StartShipPaoloDock/LICENSE), [Spawarka_PB/LICENSE](Spawarka_PB/LICENSE), [Projektor_Build_PB/LICENSE](Projektor_Build_PB/LICENSE).
+Kod **pa0l0s** zachowuje licencję MIT. Warunki znajdziesz przy skryptach [StartShip](StartShip/LICENSE), [StartShipSurvivalKit](StartShipSurvivalKit/LICENSE), [StartShipPaoloDock](StartShipPaoloDock/LICENSE), [kontroli lotów MAS](MAS_FlightControl_Performance/LICENSE), [spawarki](Spawarka_PB/LICENSE), [projektora Large](Projektor_Build_PB/LICENSE) i [projektora Small](Projektor_Small_PB/LICENSE).
